@@ -1,0 +1,95 @@
+{
+  "title": "My 2026 Tour",
+  "year": 2026,
+  "legs": [
+    {
+      "id": "del-bom",
+      "type": "flight",
+      "title": "New Delhi → Mumbai",
+      "date": "2026-01-14",
+      "from": { "name": "New Delhi", "lat": 28.5562, "lng": 77.1000 },
+      "to": { "name": "Mumbai", "lat": 19.0896, "lng": 72.8656 },
+      "zoom": 6.2
+    },
+    {
+      "id": "bom-pnq",
+      "type": "train",
+      "title": "Mumbai → Pune",
+      "date": "2026-02-06",
+      "from": { "name": "Mumbai CSMT", "lat": 18.9398, "lng": 72.8355 },
+      "to": { "name": "Pune Junction", "lat": 18.5289, "lng": 73.8744 },
+      "waypoints": [
+        { "lat": 19.2350, "lng": 73.1305 },
+        { "lat": 18.9102, "lng": 73.3283 },
+        { "lat": 18.7557, "lng": 73.4091 }
+      ],
+      "zoom": 9.5
+    },
+    {
+      "id": "pnq-goa",
+      "type": "car",
+      "title": "Pune → Goa",
+      "date": "2026-03-18",
+      "from": { "name": "Pune", "lat": 18.5204, "lng": 73.8567 },
+      "to": { "name": "Panaji, Goa", "lat": 15.4909, "lng": 73.8278 },
+      "waypoints": [
+        { "lat": 17.6805, "lng": 74.0183 },
+        { "lat": 16.7050, "lng": 74.2433 }
+      ],
+      "zoom": 10.2
+    },
+    {
+      "id": "goa-bike",
+      "type": "bike",
+      "title": "Panaji → Chapora Fort",
+      "date": "2026-03-21",
+      "from": { "name": "Panaji", "lat": 15.4909, "lng": 73.8278 },
+      "to": { "name": "Chapora Fort", "lat": 15.6064, "lng": 73.7366 },
+      "waypoints": [
+        { "lat": 15.5439, "lng": 73.7553 },
+        { "lat": 15.5736, "lng": 73.7407 }
+      ],
+      "zoom": 12.6
+    },
+    {
+      "id": "goa-blr",
+      "type": "flight",
+      "title": "Goa → Bengaluru",
+      "date": "2026-06-10",
+      "from": { "name": "Goa", "lat": 15.3800, "lng": 73.8314 },
+      "to": { "name": "Bengaluru", "lat": 13.1986, "lng": 77.7066 },
+      "zoom": 6.8
+    },
+    {
+      "id": "blr-mys",
+      "type": "car",
+      "title": "Bengaluru → Mysuru",
+      "date": "2026-08-15",
+      "from": { "name": "Bengaluru", "lat": 12.9716, "lng": 77.5946 },
+      "to": { "name": "Mysuru", "lat": 12.2958, "lng": 76.6394 },
+      "zoom": 10.5
+    },
+    {
+      "id": "mys-maa",
+      "type": "train",
+      "title": "Mysuru → Chennai",
+      "date": "2026-10-04",
+      "from": { "name": "Mysuru", "lat": 12.3133, "lng": 76.6458 },
+      "to": { "name": "Chennai Central", "lat": 13.0827, "lng": 80.2755 },
+      "waypoints": [
+        { "lat": 12.9781, "lng": 77.5697 },
+        { "lat": 12.9226, "lng": 79.1325 }
+      ],
+      "zoom": 8.6
+    },
+    {
+      "id": "maa-del",
+      "type": "flight",
+      "title": "Chennai → New Delhi",
+      "date": "2026-12-12",
+      "from": { "name": "Chennai", "lat": 12.9941, "lng": 80.1709 },
+      "to": { "name": "New Delhi", "lat": 28.5562, "lng": 77.1000 },
+      "zoom": 5.8
+    }
+  ]
+}
