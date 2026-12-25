@@ -7,13 +7,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
     <div id="app">
       <div id="map" aria-label="2026 Travel Route Map"></div>
+
+      <!-- Semi-transparent distance readout over left side of map -->
+      <div id="distance-hud" class="distance-hud" aria-label="Travel distance">
+        <div class="distance-value-row">
+          <span id="distance-value" class="distance-value">0</span>
+          <span class="distance-unit">KM</span>
+        </div>
+        <div id="distance-sub" class="distance-sub">TOTAL DISTANCE</div>
+      </div>
 
       <!-- Subtle drag-and-drop overlay when dragging a JSON file over the window -->
       <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
@@ -44,6 +53,19 @@
         </div>
 
         <div class="dock-actions">
+          <div class="speed-picker">
+            <button
+              id="speed-btn"
+              class="speed-btn"
+              type="button"
+              aria-label="Playback speed"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              title="Playback speed: 1x"
+            >1x</button>
+            <div id="speed-menu" class="speed-menu" role="menu" aria-label="Playback speed options"></div>
+          </div>
+
           <div class="style-picker">
             <button
               id="map-style-btn"
