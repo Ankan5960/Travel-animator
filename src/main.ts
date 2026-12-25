@@ -19,6 +19,7 @@ const SPEED_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 const appEl = document.getElementById('app') as HTMLDivElement;
 const mapContainer = document.getElementById('map') as HTMLDivElement;
+const dockEl = document.getElementById('dock') as HTMLDivElement;
 const distanceValue = document.getElementById('distance-value') as HTMLSpanElement;
 const distanceSub = document.getElementById('distance-sub') as HTMLDivElement;
 const playBtn = document.getElementById('play-btn') as HTMLButtonElement;
@@ -51,6 +52,55 @@ const animator = new TravelMapAnimator(mapContainer, initialLayout);
 
 let isStyleMenuOpen = false;
 let isSpeedMenuOpen = false;
+let isDockHidden = false;
+let playStartTimer: number | null = null;
+let lastIsPlaying = false;
+
+function setDockHidden(hidden: boolean): void {
+  isDockHidden = hidden;
+  if (hidden) {
+    setStyleMenuOpen(false);
+    setSpeedMenuOpen(false);
+    if (document.activeElement instanceof HTMLElement && dockEl.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    dockEl.classList.add('is-hidden');
+    dockEl.setAttribute('aria-hidden', 'true');
+  } else {
+    dockEl.classList.remove('is-hidden');
+    dockEl.removeAttribute('aria-hidden');
+  }
+}
+
+function clearPendingPlayStart(): void {
+  if (playStartTimer !== null) {
+    window.clearTimeout(playStartTimer);
+    playStartTimer = null;
+  }
+}
+
+function startPlaybackWithAutoHide(): void {
+  if (playBtn.disabled || lastIsPlaying || playStartTimer !== null) return;
+  setDockHidden(true);
+  playStartTimer = window.setTimeout(() => {
+    playStartTimer = null;
+    animator.play();
+  }, 240);
+}
+
+function pausePlaybackAndShowDock(): void {
+  clearPendingPlayStart();
+  animator.pause();
+  setDockHidden(false);
+}
+
+function togglePlaybackWithDock(): void {
+  if (lastIsPlaying || playStartTimer !== null || isDockHidden) {
+    pausePlaybackAndShowDock();
+  } else {
+    startPlaybackWithAutoHide();
+  }
+}
 
 function setStyleMenuOpen(open: boolean): void {
   if (open && isSpeedMenuOpen) setSpeedMenuOpen(false);
@@ -165,8 +215,15 @@ function formatKm(km: number): string {
 }
 
 function updateDockUi(state: PlaybackState): void {
+  lastIsPlaying = state.isPlaying;
   playBtn.classList.toggle('is-playing', state.isPlaying);
   playBtn.setAttribute('aria-label', state.isPlaying ? 'Pause tour' : 'Play tour');
+
+  if (state.isPlaying) {
+    if (!isDockHidden) setDockHidden(true);
+  } else if (playStartTimer === null) {
+    if (isDockHidden) setDockHidden(false);
+  }
 
   const pct = Math.round(state.overallProgress * 1000) / 10;
   progressFill.style.width = `${pct}%`;
@@ -198,6 +255,8 @@ animator.onStateChange(updateDockUi);
 
 async function loadTourObject(rawJson: unknown, sourceLabel?: string): Promise<void> {
   try {
+    clearPendingPlayStart();
+    setDockHidden(false);
     playBtn.disabled = true;
     legTitle.textContent = 'Calculating exact routes…';
     legDate.textContent = '';
@@ -241,12 +300,12 @@ async function handleJsonFile(file: File): Promise<void> {
   }
 }
 
-// Play / Pause click
+// Play / Pause click (hide dock smoothly, then start playback)
 playBtn.addEventListener('click', () => {
-  animator.togglePlay();
+  togglePlaybackWithDock();
 });
 
-// Keyboard shortcuts (Escape closes open menus; Spacebar toggles Play / Pause)
+// Keyboard shortcuts (Escape closes open menus; Spacebar pauses/resumes and toggles dock)
 window.addEventListener('keydown', (event) => {
   if (event.code === 'Escape') {
     if (isSpeedMenuOpen) {
@@ -263,7 +322,7 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Space' && document.activeElement?.tagName !== 'INPUT') {
     event.preventDefault();
     if (!playBtn.disabled) {
-      animator.togglePlay();
+      togglePlaybackWithDock();
     }
   }
 });

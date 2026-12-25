@@ -101,6 +101,14 @@ body,
     0 18px 40px -12px rgba(15, 23, 42, 0.45),
     0 4px 12px rgba(15, 23, 42, 0.2);
   color: #f8fafc;
+  opacity: 1;
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+
+.dock.is-hidden {
+  opacity: 0;
+  transform: translate(-50%, 28px);
+  pointer-events: none;
 }
 
 /* Hero Play / Pause button */
