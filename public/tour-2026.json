@@ -3,93 +3,318 @@
   "year": 2026,
   "legs": [
     {
-      "id": "del-bom",
-      "type": "flight",
-      "title": "New Delhi → Mumbai",
-      "date": "2026-01-14",
-      "from": { "name": "New Delhi", "lat": 28.5562, "lng": 77.1000 },
-      "to": { "name": "Mumbai", "lat": 19.0896, "lng": 72.8656 },
-      "zoom": 6.2
-    },
-    {
-      "id": "bom-pnq",
-      "type": "train",
-      "title": "Mumbai → Pune",
-      "date": "2026-02-06",
-      "from": { "name": "Mumbai CSMT", "lat": 18.9398, "lng": 72.8355 },
-      "to": { "name": "Pune Junction", "lat": 18.5289, "lng": 73.8744 },
-      "waypoints": [
-        { "lat": 19.2350, "lng": 73.1305 },
-        { "lat": 18.9102, "lng": 73.3283 },
-        { "lat": 18.7557, "lng": 73.4091 }
-      ],
-      "zoom": 9.5
-    },
-    {
-      "id": "pnq-goa",
-      "type": "car",
-      "title": "Pune → Goa",
-      "date": "2026-03-18",
-      "from": { "name": "Pune", "lat": 18.5204, "lng": 73.8567 },
-      "to": { "name": "Panaji, Goa", "lat": 15.4909, "lng": 73.8278 },
-      "waypoints": [
-        { "lat": 17.6805, "lng": 74.0183 },
-        { "lat": 16.7050, "lng": 74.2433 }
-      ],
-      "zoom": 10.2
-    },
-    {
-      "id": "goa-bike",
+      "id": "leg-01-hinjawadi-sinhagad",
       "type": "bike",
-      "title": "Panaji → Chapora Fort",
-      "date": "2026-03-21",
-      "from": { "name": "Panaji", "lat": 15.4909, "lng": 73.8278 },
-      "to": { "name": "Chapora Fort", "lat": 15.6064, "lng": 73.7366 },
-      "waypoints": [
-        { "lat": 15.5439, "lng": 73.7553 },
-        { "lat": 15.5736, "lng": 73.7407 }
-      ],
-      "zoom": 12.6
+      "title": "Hinjawadi → Sinhagad Fort",
+      "from": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "to": { "name": "Sinhagad Fort", "lat": 18.3647, "lng": 73.7575 },
+      "zoom": 11.4,
+      "durationSeconds": 4.2
     },
     {
-      "id": "goa-blr",
-      "type": "flight",
-      "title": "Goa → Bengaluru",
-      "date": "2026-06-10",
-      "from": { "name": "Goa", "lat": 15.3800, "lng": 73.8314 },
-      "to": { "name": "Bengaluru", "lat": 13.1986, "lng": 77.7066 },
-      "zoom": 6.8
+      "id": "leg-02-sinhagad-hinjawadi",
+      "type": "bike",
+      "title": "Sinhagad Fort → Hinjawadi",
+      "from": { "name": "Sinhagad Fort", "lat": 18.3647, "lng": 73.7575 },
+      "to": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "zoom": 11.4,
+      "durationSeconds": 4.0
     },
     {
-      "id": "blr-mys",
+      "id": "leg-03-hinjawadi-murud",
       "type": "car",
-      "title": "Bengaluru → Mysuru",
-      "date": "2026-08-15",
-      "from": { "name": "Bengaluru", "lat": 12.9716, "lng": 77.5946 },
-      "to": { "name": "Mysuru", "lat": 12.2958, "lng": 76.6394 },
-      "zoom": 10.5
+      "title": "Hinjawadi → Murud Main Beach",
+      "from": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "to": { "name": "Murud Main Beach", "lat": 18.3270, "lng": 72.9549 },
+      "zoom": 10.2,
+      "durationSeconds": 5.0
     },
     {
-      "id": "mys-maa",
-      "type": "train",
-      "title": "Mysuru → Chennai",
-      "date": "2026-10-04",
-      "from": { "name": "Mysuru", "lat": 12.3133, "lng": 76.6458 },
-      "to": { "name": "Chennai Central", "lat": 13.0827, "lng": 80.2755 },
-      "waypoints": [
-        { "lat": 12.9781, "lng": 77.5697 },
-        { "lat": 12.9226, "lng": 79.1325 }
-      ],
-      "zoom": 8.6
+      "id": "leg-04-murud-hinjawadi",
+      "type": "car",
+      "title": "Murud Main Beach → Hinjawadi",
+      "from": { "name": "Murud Main Beach", "lat": 18.3270, "lng": 72.9549 },
+      "to": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "zoom": 10.2,
+      "durationSeconds": 4.8
     },
     {
-      "id": "maa-del",
+      "id": "leg-05-hinjawadi-pnq",
+      "type": "car",
+      "title": "Hinjawadi → Pune Airport",
+      "from": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "to": { "name": "Pune Airport", "lat": 18.5804, "lng": 73.9182 },
+      "zoom": 11.6,
+      "durationSeconds": 3.5
+    },
+    {
+      "id": "leg-06-pnq-ccu",
       "type": "flight",
-      "title": "Chennai → New Delhi",
-      "date": "2026-12-12",
-      "from": { "name": "Chennai", "lat": 12.9941, "lng": 80.1709 },
-      "to": { "name": "New Delhi", "lat": 28.5562, "lng": 77.1000 },
-      "zoom": 5.8
+      "title": "Pune Airport → Kolkata Airport",
+      "from": { "name": "Pune Airport", "lat": 18.5804, "lng": 73.9182 },
+      "to": { "name": "Kolkata Airport", "lat": 22.6565, "lng": 88.4467 },
+      "zoom": 5.6,
+      "durationSeconds": 5.5
+    },
+    {
+      "id": "leg-07-ccu-hwh",
+      "type": "car",
+      "title": "Kolkata Airport → Howrah Railway Station",
+      "from": { "name": "Kolkata Airport", "lat": 22.6565, "lng": 88.4467 },
+      "to": { "name": "Howrah Railway Station", "lat": 22.5828, "lng": 88.3424 },
+      "zoom": 11.6,
+      "durationSeconds": 3.5
+    },
+    {
+      "id": "leg-08-hwh-gba",
+      "type": "train",
+      "title": "Howrah Railway Station → Garhbeta Station",
+      "from": { "name": "Howrah Railway Station", "lat": 22.5828, "lng": 88.3424 },
+      "to": { "name": "Garhbeta Station", "lat": 22.8451, "lng": 87.3215 },
+      "waypoints": [
+        { "name": "Kharagpur Junction", "lat": 22.3397, "lng": 87.3249 },
+        { "name": "Midnapore", "lat": 22.4251, "lng": 87.3080 }
+      ],
+      "zoom": 9.4,
+      "durationSeconds": 5.0
+    },
+    {
+      "id": "leg-09-gba-home",
+      "type": "bike",
+      "title": "Garhbeta Station → Home",
+      "from": { "name": "Garhbeta Station", "lat": 22.8451, "lng": 87.3215 },
+      "to": { "name": "Home (Garhbeta)", "lat": 22.88106013112182, "lng": 87.30610931031171 },
+      "zoom": 13.0,
+      "durationSeconds": 3.2
+    },
+    {
+      "id": "leg-10-home-gba",
+      "type": "bike",
+      "title": "Home → Garhbeta Station",
+      "from": { "name": "Home (Garhbeta)", "lat": 22.88106013112182, "lng": 87.30610931031171 },
+      "to": { "name": "Garhbeta Station", "lat": 22.8451, "lng": 87.3215 },
+      "zoom": 13.0,
+      "durationSeconds": 3.2
+    },
+    {
+      "id": "leg-11-gba-src",
+      "type": "train",
+      "title": "Garhbeta Station → Santragachi JN",
+      "from": { "name": "Garhbeta Station", "lat": 22.8451, "lng": 87.3215 },
+      "to": { "name": "Santragachi JN", "lat": 22.5847, "lng": 88.2831 },
+      "waypoints": [
+        { "name": "Midnapore", "lat": 22.4251, "lng": 87.3080 },
+        { "name": "Kharagpur Junction", "lat": 22.3397, "lng": 87.3249 }
+      ],
+      "zoom": 9.4,
+      "durationSeconds": 5.0
+    },
+    {
+      "id": "leg-12-src-ccu",
+      "type": "car",
+      "title": "Santragachi JN → Kolkata Airport",
+      "from": { "name": "Santragachi JN", "lat": 22.5847, "lng": 88.2831 },
+      "to": { "name": "Kolkata Airport", "lat": 22.6565, "lng": 88.4467 },
+      "zoom": 11.4,
+      "durationSeconds": 3.5
+    },
+    {
+      "id": "leg-13-ccu-pnq",
+      "type": "flight",
+      "title": "Kolkata Airport → Pune Airport",
+      "from": { "name": "Kolkata Airport", "lat": 22.6565, "lng": 88.4467 },
+      "to": { "name": "Pune Airport", "lat": 18.5804, "lng": 73.9182 },
+      "zoom": 5.6,
+      "durationSeconds": 5.5
+    },
+    {
+      "id": "leg-14-pnq-hinjawadi",
+      "type": "car",
+      "title": "Pune Airport → Hinjawadi",
+      "from": { "name": "Pune Airport", "lat": 18.5804, "lng": 73.9182 },
+      "to": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "zoom": 11.6,
+      "durationSeconds": 3.5
+    },
+    {
+      "id": "leg-15-hinjawadi-harihareshwar",
+      "type": "car",
+      "title": "Hinjawadi → Harihareshwar",
+      "from": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "to": { "name": "Harihareshwar", "lat": 17.9951, "lng": 73.0245 },
+      "zoom": 10.0,
+      "durationSeconds": 5.0
+    },
+    {
+      "id": "leg-16-harihareshwar-hinjawadi",
+      "type": "car",
+      "title": "Harihareshwar → Hinjawadi",
+      "from": { "name": "Harihareshwar", "lat": 17.9951, "lng": 73.0245 },
+      "to": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "zoom": 10.0,
+      "durationSeconds": 4.8
+    },
+    {
+      "id": "leg-17-hinjawadi-pnq-2",
+      "type": "car",
+      "title": "Hinjawadi → Pune Airport",
+      "from": { "name": "Hinjawadi", "lat": 18.5928, "lng": 73.7382 },
+      "to": { "name": "Pune Airport", "lat": 18.5804, "lng": 73.9182 },
+      "zoom": 11.6,
+      "durationSeconds": 3.5
+    },
+    {
+      "id": "leg-18-pnq-ccu-2",
+      "type": "flight",
+      "title": "Pune Airport → Kolkata Airport",
+      "from": { "name": "Pune Airport", "lat": 18.5804, "lng": 73.9182 },
+      "to": { "name": "Kolkata Airport", "lat": 22.6565, "lng": 88.4467 },
+      "zoom": 5.6,
+      "durationSeconds": 5.5
+    },
+    {
+      "id": "leg-19-ccu-home",
+      "type": "car",
+      "title": "Kolkata Airport → Home",
+      "from": { "name": "Kolkata Airport", "lat": 22.6565, "lng": 88.4467 },
+      "to": { "name": "Home (Garhbeta)", "lat": 22.88106013112182, "lng": 87.30610931031171 },
+      "zoom": 9.8,
+      "durationSeconds": 5.0
+    },
+    {
+      "id": "leg-20-home-gba-2",
+      "type": "bike",
+      "title": "Home → Garhbeta Station",
+      "from": { "name": "Home (Garhbeta)", "lat": 22.88106013112182, "lng": 87.30610931031171 },
+      "to": { "name": "Garhbeta Station", "lat": 22.8451, "lng": 87.3215 },
+      "zoom": 13.0,
+      "durationSeconds": 3.2
+    },
+    {
+      "id": "leg-21-gba-hwh",
+      "type": "train",
+      "title": "Garhbeta Station → Howrah Railway Station",
+      "from": { "name": "Garhbeta Station", "lat": 22.8451, "lng": 87.3215 },
+      "to": { "name": "Howrah Railway Station", "lat": 22.5828, "lng": 88.3424 },
+      "waypoints": [
+        { "name": "Midnapore", "lat": 22.4251, "lng": 87.3080 },
+        { "name": "Kharagpur Junction", "lat": 22.3397, "lng": 87.3249 }
+      ],
+      "zoom": 9.4,
+      "durationSeconds": 5.0
+    },
+    {
+      "id": "leg-22-hwh-koaa",
+      "type": "car",
+      "title": "Howrah Railway Station → Kolkata Station",
+      "from": { "name": "Howrah Railway Station", "lat": 22.5828, "lng": 88.3424 },
+      "to": { "name": "Kolkata Station", "lat": 22.6017, "lng": 88.3849 },
+      "zoom": 12.6,
+      "durationSeconds": 3.2
+    },
+    {
+      "id": "leg-23-koaa-ngc",
+      "type": "train",
+      "title": "Kolkata Station → New Guwahati",
+      "from": { "name": "Kolkata Station", "lat": 22.6017, "lng": 88.3849 },
+      "to": { "name": "New Guwahati", "lat": 26.1819, "lng": 91.7943 },
+      "waypoints": [
+        { "name": "Malda Town", "lat": 25.0160, "lng": 88.1306 },
+        { "name": "New Jalpaiguri", "lat": 26.6829, "lng": 88.4425 },
+        { "name": "New Bongaigaon", "lat": 26.4758, "lng": 90.5372 }
+      ],
+      "zoom": 7.2,
+      "durationSeconds": 6.5
+    },
+    {
+      "id": "leg-24-ngc-shillong",
+      "type": "bike",
+      "title": "New Guwahati → Shillong, Meghalaya",
+      "from": { "name": "New Guwahati", "lat": 26.1819, "lng": 91.7943 },
+      "to": { "name": "Shillong, Meghalaya", "lat": 25.5760, "lng": 91.8828 },
+      "zoom": 10.6,
+      "durationSeconds": 5.0
+    },
+    {
+      "id": "leg-25-shillong-sohra",
+      "type": "bike",
+      "title": "Shillong → Sohra, Meghalaya",
+      "from": { "name": "Shillong, Meghalaya", "lat": 25.5760, "lng": 91.8828 },
+      "to": { "name": "Sohra, Meghalaya", "lat": 25.2725, "lng": 91.7308 },
+      "zoom": 11.2,
+      "durationSeconds": 4.5
+    },
+    {
+      "id": "leg-26-sohra-dawki",
+      "type": "bike",
+      "title": "Sohra → Dawki, Meghalaya",
+      "from": { "name": "Sohra, Meghalaya", "lat": 25.2725, "lng": 91.7308 },
+      "to": { "name": "Dawki, Meghalaya", "lat": 25.1856, "lng": 92.0216 },
+      "zoom": 11.0,
+      "durationSeconds": 4.5
+    },
+    {
+      "id": "leg-27-dawki-jowai",
+      "type": "bike",
+      "title": "Dawki → Jowai, Meghalaya",
+      "from": { "name": "Dawki, Meghalaya", "lat": 25.1856, "lng": 92.0216 },
+      "to": { "name": "Jowai, Meghalaya", "lat": 25.4435, "lng": 92.1973 },
+      "zoom": 11.0,
+      "durationSeconds": 4.5
+    },
+    {
+      "id": "leg-28-jowai-shillong",
+      "type": "bike",
+      "title": "Jowai → Shillong, Meghalaya",
+      "from": { "name": "Jowai, Meghalaya", "lat": 25.4435, "lng": 92.1973 },
+      "to": { "name": "Shillong, Meghalaya", "lat": 25.5760, "lng": 91.8828 },
+      "zoom": 11.0,
+      "durationSeconds": 4.5
+    },
+    {
+      "id": "leg-29-shillong-ngc",
+      "type": "bike",
+      "title": "Shillong → New Guwahati",
+      "from": { "name": "Shillong, Meghalaya", "lat": 25.5760, "lng": 91.8828 },
+      "to": { "name": "New Guwahati", "lat": 26.1819, "lng": 91.7943 },
+      "zoom": 10.6,
+      "durationSeconds": 5.0
+    },
+    {
+      "id": "leg-30-ngc-hwh",
+      "type": "train",
+      "title": "New Guwahati → Howrah Railway Station",
+      "from": { "name": "New Guwahati", "lat": 26.1819, "lng": 91.7943 },
+      "to": { "name": "Howrah Railway Station", "lat": 22.5828, "lng": 88.3424 },
+      "waypoints": [
+        { "name": "New Bongaigaon", "lat": 26.4758, "lng": 90.5372 },
+        { "name": "New Jalpaiguri", "lat": 26.6829, "lng": 88.4425 },
+        { "name": "Malda Town", "lat": 25.0160, "lng": 88.1306 }
+      ],
+      "zoom": 7.2,
+      "durationSeconds": 6.5
+    },
+    {
+      "id": "leg-31-hwh-gba-2",
+      "type": "train",
+      "title": "Howrah Railway Station → Garhbeta Station",
+      "from": { "name": "Howrah Railway Station", "lat": 22.5828, "lng": 88.3424 },
+      "to": { "name": "Garhbeta Station", "lat": 22.8451, "lng": 87.3215 },
+      "waypoints": [
+        { "name": "Kharagpur Junction", "lat": 22.3397, "lng": 87.3249 },
+        { "name": "Midnapore", "lat": 22.4251, "lng": 87.3080 }
+      ],
+      "zoom": 9.4,
+      "durationSeconds": 5.0
+    },
+    {
+      "id": "leg-32-gba-home-2",
+      "type": "bike",
+      "title": "Garhbeta Station → Home",
+      "from": { "name": "Garhbeta Station", "lat": 22.8451, "lng": 87.3215 },
+      "to": { "name": "Home (Garhbeta)", "lat": 22.88106013112182, "lng": 87.30610931031171 },
+      "zoom": 13.0,
+      "durationSeconds": 3.2
     }
   ]
 }
