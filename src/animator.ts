@@ -6,9 +6,13 @@ import { TRANSPORT_META, type ResolvedLeg, type ResolvedTour, type TransportType
 
 export interface PlaybackState {
   isPlaying: boolean;
+  hasStarted: boolean;
   overallProgress: number; // 0..1
   activeLeg: ResolvedLeg | null;
   legProgress: number; // 0..1
+  traveledDistanceKm: number;
+  totalDistanceKm: number;
+  playbackSpeed: number;
   finished: boolean;
 }
 
@@ -40,6 +44,7 @@ export class TravelMapAnimator {
   private isIntroFlying = false;
   private finished = false;
   private elapsedMs = 0;
+  private playbackSpeed = 1;
   private lastFrameTs = 0;
   private rafId: number | null = null;
   private introCancelTimer: number | null = null;
@@ -95,14 +100,10 @@ export class TravelMapAnimator {
         if (!this.hasRenderedInitialTour) {
           this.hasRenderedInitialTour = true;
           this.renderTourOverview();
+        } else if (this.elapsedMs > 0 || this.isPlaying || this.finished) {
+          this.renderFrameAtElapsed(this.elapsedMs, false);
         } else {
-          this.syncPreviewAndStops();
-          if (this.elapsedMs > 0 || this.isPlaying || this.finished) {
-            this.renderFrameAtElapsed(this.elapsedMs, false);
-          } else {
-            this.setSourceData('completed-routes', emptyFeatureCollection());
-            this.setSourceData('active-route', emptyFeatureCollection());
-          }
+          this.clearAllTourGraphics();
         }
       }
     });
@@ -122,21 +123,50 @@ export class TravelMapAnimator {
     this.map.setStyle(layout.style);
   }
 
+  public getPlaybackSpeed(): number {
+    return this.playbackSpeed;
+  }
+
+  public setPlaybackSpeed(speed: number): void {
+    const clamped = Math.max(1, Math.min(10, Math.round(speed)));
+    if (this.playbackSpeed === clamped) return;
+    this.playbackSpeed = clamped;
+    this.emitState();
+  }
+
   public onStateChange(listener: StateListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
+  private computeTraveledDistanceKm(
+    info: { leg: ResolvedLeg; legIndex: number; legProgress: number } | null
+  ): number {
+    if (!this.tour || !info) return 0;
+    if (this.finished) return this.tour.totalDistanceKm;
+    let sum = 0;
+    for (let i = 0; i < info.legIndex; i++) {
+      sum += this.tour.legs[i].totalDistanceKm;
+    }
+    sum += info.leg.totalDistanceKm * info.legProgress;
+    return Math.min(this.tour.totalDistanceKm, Math.max(0, sum));
+  }
+
   private emitState(): void {
     const info = this.getLegStateAtElapsed(this.elapsedMs);
+    const hasStarted = this.elapsedMs > 0 || this.isPlaying || this.finished;
     const state: PlaybackState = {
       isPlaying: this.isPlaying,
+      hasStarted,
       overallProgress:
         this.tour && this.tour.totalDurationMs > 0
           ? Math.min(1, Math.max(0, this.elapsedMs / this.tour.totalDurationMs))
           : 0,
       activeLeg: info?.leg ?? this.tour?.legs[0] ?? null,
       legProgress: info?.legProgress ?? 0,
+      traveledDistanceKm: hasStarted ? this.computeTraveledDistanceKm(info) : 0,
+      totalDistanceKm: this.tour?.totalDistanceKm ?? 0,
+      playbackSpeed: this.playbackSpeed,
       finished: this.finished,
     };
     for (const listener of this.listeners) {
@@ -145,14 +175,10 @@ export class TravelMapAnimator {
   }
 
   private setupLayers(): void {
-    if (this.map.getSource('preview-routes')) return;
+    if (this.map.getSource('completed-routes')) return;
 
     const isDark = getMapLayout(this.currentLayout).isDark;
 
-    this.map.addSource('preview-routes', {
-      type: 'geojson',
-      data: emptyFeatureCollection(),
-    });
     this.map.addSource('completed-routes', {
       type: 'geojson',
       data: emptyFeatureCollection(),
@@ -166,24 +192,7 @@ export class TravelMapAnimator {
       data: emptyFeatureCollection(),
     });
 
-    // 1. Subtle preview ghost line of the entire 2026 tour
-    this.map.addLayer({
-      id: 'preview-routes-line',
-      type: 'line',
-      source: 'preview-routes',
-      layout: {
-        'line-cap': 'round',
-        'line-join': 'round',
-      },
-      paint: {
-        'line-color': isDark ? '#e2e8f0' : '#64748b',
-        'line-width': 2.2,
-        'line-opacity': isDark ? 0.36 : 0.24,
-        'line-dasharray': [2, 2.5],
-      },
-    });
-
-    // 2. Completed routes soft glow
+    // 1. Completed routes soft glow
     this.map.addLayer({
       id: 'completed-routes-glow',
       type: 'line',
@@ -325,63 +334,18 @@ export class TravelMapAnimator {
     this.emitState();
   }
 
-  private syncPreviewAndStops(): void {
-    if (!this.tour) return;
-
-    const previewFeatures: GeoJSON.Feature[] = this.tour.legs.map((leg) => ({
-      type: 'Feature',
-      properties: { type: leg.type, color: leg.color },
-      geometry: {
-        type: 'LineString',
-        coordinates: leg.path,
-      },
-    }));
-
-    const stopMap = new Map<string, { name: string; coord: [number, number] }>();
-    for (const leg of this.tour.legs) {
-      const fromKey = `${leg.from.lng.toFixed(3)},${leg.from.lat.toFixed(3)}`;
-      if (!stopMap.has(fromKey)) {
-        stopMap.set(fromKey, {
-          name: leg.from.name ?? '',
-          coord: [leg.from.lng, leg.from.lat],
-        });
-      }
-      const toKey = `${leg.to.lng.toFixed(3)},${leg.to.lat.toFixed(3)}`;
-      if (!stopMap.has(toKey)) {
-        stopMap.set(toKey, {
-          name: leg.to.name ?? '',
-          coord: [leg.to.lng, leg.to.lat],
-        });
-      }
-    }
-
-    const stopFeatures: GeoJSON.Feature[] = Array.from(stopMap.values()).map((stop) => ({
-      type: 'Feature',
-      properties: { name: stop.name },
-      geometry: {
-        type: 'Point',
-        coordinates: stop.coord,
-      },
-    }));
-
-    this.setSourceData('preview-routes', {
-      type: 'FeatureCollection',
-      features: previewFeatures,
-    });
-    this.setSourceData('tour-stops', {
-      type: 'FeatureCollection',
-      features: stopFeatures,
-    });
+  private clearAllTourGraphics(): void {
+    this.setSourceData('completed-routes', emptyFeatureCollection());
+    this.setSourceData('active-route', emptyFeatureCollection());
+    this.setSourceData('tour-stops', emptyFeatureCollection());
+    this.vehicleEl.root.style.opacity = '0';
   }
 
   private renderTourOverview(): void {
     if (!this.tour) return;
 
-    this.syncPreviewAndStops();
-    this.setSourceData('completed-routes', emptyFeatureCollection());
-    this.setSourceData('active-route', emptyFeatureCollection());
-
-    this.vehicleEl.root.style.opacity = '0';
+    // Keep the initial map 100% clean — no pre-drawn paths or landmark dots
+    this.clearAllTourGraphics();
 
     const bounds = this.computeTourBounds(this.tour);
     if (bounds) {
@@ -451,6 +415,7 @@ export class TravelMapAnimator {
 
     const sample = sampleLegAtProgress(state.leg, state.legProgress);
     this.vehicleEl.setType(state.leg.type);
+    this.vehicleEl.setColor(state.leg.color);
     this.vehicleEl.setBearing(sample.bearing);
     this.smoothedBearing = sample.bearing;
     this.hasSmoothedBearing = true;
@@ -467,7 +432,7 @@ export class TravelMapAnimator {
 
     if (needsZoomIn) {
       this.isIntroFlying = true;
-      const flyDuration = 1100;
+      const flyDuration = Math.max(360, Math.round(1100 / Math.sqrt(this.playbackSpeed)));
       this.map.flyTo({
         center: sample.position,
         zoom: state.leg.targetZoom,
@@ -573,7 +538,7 @@ export class TravelMapAnimator {
 
     const dt = Math.min(100, Math.max(0, now - this.lastFrameTs));
     this.lastFrameTs = now;
-    this.elapsedMs += dt;
+    this.elapsedMs += dt * this.playbackSpeed;
 
     if (this.elapsedMs >= this.tour.totalDurationMs) {
       this.elapsedMs = this.tour.totalDurationMs;
@@ -638,27 +603,41 @@ export class TravelMapAnimator {
 
     const { leg, legIndex, legProgress } = state;
     const sample = sampleLegAtProgress(leg, legProgress);
+    const speedBoost = Math.min(3.5, Math.sqrt(this.playbackSpeed));
 
-    // Update vehicle icon type & smooth bearing
+    // Update vehicle icon type, unique leg color, & smooth bearing
     if (legIndex !== this.lastActiveLegIndex) {
       this.lastActiveLegIndex = legIndex;
       this.vehicleEl.setType(leg.type);
+      this.vehicleEl.setColor(leg.color);
       this.smoothedBearing = sample.bearing;
       this.hasSmoothedBearing = true;
     } else if (!this.hasSmoothedBearing) {
+      this.vehicleEl.setColor(leg.color);
       this.smoothedBearing = sample.bearing;
       this.hasSmoothedBearing = true;
     } else {
       const delta = shortestAngleDelta(this.smoothedBearing, sample.bearing);
-      const bearingAlpha = 1 - Math.exp(-dtMs * 0.014);
+      const bearingAlpha = 1 - Math.exp(-dtMs * 0.014 * speedBoost);
       this.smoothedBearing = (this.smoothedBearing + delta * bearingAlpha + 360) % 360;
     }
 
     this.vehicleEl.setBearing(this.smoothedBearing);
     this.vehicleMarker.setLngLat(sample.position);
 
-    // Completed legs GeoJSON
+    // Completed legs + visited stops GeoJSON (only reveal stops as they are reached)
     const completedFeatures: GeoJSON.Feature[] = [];
+    const visitedStops = new Map<string, { name: string; coord: [number, number] }>();
+    const addVisitedStop = (point: { name?: string; lng: number; lat: number }): void => {
+      const key = `${point.lng.toFixed(3)},${point.lat.toFixed(3)}`;
+      if (!visitedStops.has(key)) {
+        visitedStops.set(key, {
+          name: point.name ?? '',
+          coord: [point.lng, point.lat],
+        });
+      }
+    };
+
     for (let i = 0; i < legIndex; i++) {
       const doneLeg = this.tour.legs[i];
       completedFeatures.push({
@@ -669,10 +648,29 @@ export class TravelMapAnimator {
           coordinates: doneLeg.path,
         },
       });
+      addVisitedStop(doneLeg.from);
+      addVisitedStop(doneLeg.to);
     }
+
+    addVisitedStop(leg.from);
+    if (legProgress >= 0.999 || this.finished) {
+      addVisitedStop(leg.to);
+    }
+
     this.setSourceData('completed-routes', {
       type: 'FeatureCollection',
       features: completedFeatures,
+    });
+    this.setSourceData('tour-stops', {
+      type: 'FeatureCollection',
+      features: Array.from(visitedStops.values()).map((stop) => ({
+        type: 'Feature',
+        properties: { name: stop.name },
+        geometry: {
+          type: 'Point',
+          coordinates: stop.coord,
+        },
+      })),
     });
 
     // Active leg progressive exact route GeoJSON
@@ -700,8 +698,8 @@ export class TravelMapAnimator {
         this.cameraCenter = [...sample.position];
         this.cameraZoom = leg.targetZoom;
       } else {
-        const posAlpha = 1 - Math.exp(-dtMs * 0.0085);
-        const zoomAlpha = 1 - Math.exp(-dtMs * 0.0045);
+        const posAlpha = 1 - Math.exp(-dtMs * 0.0085 * speedBoost);
+        const zoomAlpha = 1 - Math.exp(-dtMs * 0.0045 * speedBoost);
 
         this.cameraCenter[0] += (sample.position[0] - this.cameraCenter[0]) * posAlpha;
         this.cameraCenter[1] += (sample.position[1] - this.cameraCenter[1]) * posAlpha;
