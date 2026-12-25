@@ -325,7 +325,7 @@ export class Vehicle3DLayer implements CustomLayerInterface {
     const zoom = this.map.getZoom();
     // Keep 3D vehicles visually consistent in screen pixels across all zoom levels
     const pxPerUnit =
-      type === 'flight' ? 11.5 : type === 'train' ? 9.6 : type === 'bike' ? 11.5 : 10.8;
+      type === 'flight' ? 11.5 : type === 'train' ? 8.6 : type === 'bike' ? 11.5 : 10.8;
     const mercatorScale = pxPerUnit / (512 * Math.pow(2, zoom));
 
     const anchorMerc = maplibregl.MercatorCoordinate.fromLngLat(position, 0);

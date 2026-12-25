@@ -627,136 +627,136 @@ export function createMultiBogieTrain3D(bogieCount = 4): MultiBogieTrain3D {
   });
 
   const addUndercarriage = (group: THREE.Group, length: number): void => {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.28, length * 0.94), darkMat);
-    base.position.set(0, 0.34, 0);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.22, length * 0.94), darkMat);
+    base.position.set(0, 0.28, 0);
     group.add(base);
 
-    const wheelGeo = new THREE.CylinderGeometry(0.22, 0.22, 1.48, 12);
+    const wheelGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.92, 12);
     wheelGeo.rotateZ(Math.PI / 2);
     const bogieZOffsets = [-length * 0.34, -length * 0.2, length * 0.2, length * 0.34];
     for (const wz of bogieZOffsets) {
       const axle = new THREE.Mesh(wheelGeo, wheelMat);
-      axle.position.set(0, 0.24, wz);
+      axle.position.set(0, 0.19, wz);
       group.add(axle);
     }
   };
 
-  // --- Car 0: Aerodynamic Express Locomotive ---
+  // --- Car 0: Sleek Aerodynamic Express Locomotive ---
   const loco = new THREE.Group();
-  const locoLength = 4.2;
-  loco.add(createShadowPlane(2.6, 5.2, 0.82));
+  const locoLength = 4.1;
+  loco.add(createShadowPlane(1.55, 5.0, 0.8));
   addUndercarriage(loco, locoLength);
 
-  // Lower accent hull
-  const locoLower = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.72, 3.65), accentMat);
-  locoLower.position.set(0, 0.84, 0.18);
+  // Lower accent hull (slim realistic train width)
+  const locoLower = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.56, 3.55), accentMat);
+  locoLower.position.set(0, 0.67, 0.18);
   loco.add(locoLower);
 
   // Upper cab body
-  const locoUpper = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.56, 3.55), bodyWhiteMat);
-  locoUpper.position.set(0, 1.44, 0.2);
+  const locoUpper = new THREE.Mesh(new THREE.BoxGeometry(0.91, 0.44, 3.45), bodyWhiteMat);
+  locoUpper.position.set(0, 1.14, 0.2);
   loco.add(locoUpper);
 
   // Sloped aerodynamic nose at -Z
-  const noseLower = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.62, 0.82), accentMat);
-  noseLower.position.set(0, 0.76, -1.86);
+  const noseLower = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.78), accentMat);
+  noseLower.position.set(0, 0.61, -1.8);
   noseLower.rotation.x = 0.22;
   loco.add(noseLower);
 
-  const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.52, 0.76), darkMat);
-  cabGlass.position.set(0, 1.32, -1.68);
+  const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.42, 0.7), darkMat);
+  cabGlass.position.set(0, 1.05, -1.62);
   cabGlass.rotation.x = 0.42;
   loco.add(cabGlass);
 
   // Roof shroud + pantograph detail
-  const locoRoof = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.14, 3.4), roofMat);
-  locoRoof.position.set(0, 1.76, 0.22);
+  const locoRoof = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.12, 3.3), roofMat);
+  locoRoof.position.set(0, 1.4, 0.22);
   loco.add(locoRoof);
 
-  const pantoBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 0.65), darkMat);
-  pantoBase.position.set(0, 1.88, 0.95);
+  const pantoBase = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.58), darkMat);
+  pantoBase.position.set(0, 1.5, 0.9);
   loco.add(pantoBase);
 
-  const pantoArm = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.06, 0.12), roofMat);
-  pantoArm.position.set(0, 2.08, 0.95);
+  const pantoArm = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.05, 0.1), roofMat);
+  pantoArm.position.set(0, 1.66, 0.9);
   loco.add(pantoArm);
 
   // Glowing twin front headlights
   for (const side of [-1, 1]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), headlightMat);
-    hl.position.set(side * 0.44, 0.82, -2.26);
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.08), headlightMat);
+    hl.position.set(side * 0.26, 0.66, -2.19);
     loco.add(hl);
   }
 
-  // Side accent racing stripe & side windows
-  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.16, 3.5), accentMat);
-  sideStripe.position.set(0, 1.38, 0.2);
+  // Side accent racing stripe
+  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.13, 3.4), accentMat);
+  sideStripe.position.set(0, 1.09, 0.2);
   loco.add(sideStripe);
 
   // Rear vestibule coupler
-  const locoRearBellows = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.12, 0.34), darkMat);
-  locoRearBellows.position.set(0, 1.06, 2.12);
+  const locoRearBellows = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.88, 0.32), darkMat);
+  locoRearBellows.position.set(0, 0.85, 2.06);
   loco.add(locoRearBellows);
 
   root.add(loco);
   cars.push(loco);
 
-  // --- Cars 1..N: Articulated Passenger Bogies ---
-  const bogieLength = 3.75;
+  // --- Cars 1..N: Slim Articulated Passenger Bogies ---
+  const bogieLength = 3.7;
   for (let i = 0; i < bogieCount; i++) {
     const bogie = new THREE.Group();
-    bogie.add(createShadowPlane(2.5, 4.7, 0.78));
+    bogie.add(createShadowPlane(1.5, 4.5, 0.76));
     addUndercarriage(bogie, bogieLength);
 
     // Lower painted livery hull
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.62, bogieLength), accentMat);
-    lower.position.set(0, 0.79, 0);
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.48, bogieLength), accentMat);
+    lower.position.set(0, 0.63, 0);
     bogie.add(lower);
 
     // Upper cream/white window band
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, bogieLength), bodyWhiteMat);
-    upper.position.set(0, 1.36, 0);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.44, bogieLength), bodyWhiteMat);
+    upper.position.set(0, 1.08, 0);
     bogie.add(upper);
 
     // Top accent trim band
-    const topBand = new THREE.Mesh(new THREE.BoxGeometry(1.51, 0.12, bogieLength), accentMat);
-    topBand.position.set(0, 1.66, 0);
+    const topBand = new THREE.Mesh(new THREE.BoxGeometry(0.91, 0.1, bogieLength), accentMat);
+    topBand.position.set(0, 1.32, 0);
     bogie.add(topBand);
 
     // Silver roof + twin AC pods
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.12, bogieLength * 0.96), roofMat);
-    roof.position.set(0, 1.74, 0);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.1, bogieLength * 0.96), roofMat);
+    roof.position.set(0, 1.39, 0);
     bogie.add(roof);
 
     for (const acZ of [-1.05, 1.05]) {
-      const acPod = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.12, 0.72), roofMat);
-      acPod.position.set(0, 1.84, acZ);
+      const acPod = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.1, 0.68), roofMat);
+      acPod.position.set(0, 1.47, acZ);
       bogie.add(acPod);
     }
 
     // Illuminated passenger windows along both sides
-    const winGeo = new THREE.BoxGeometry(1.54, 0.28, 0.42);
+    const winGeo = new THREE.BoxGeometry(0.94, 0.22, 0.42);
     for (let w = 0; w < 5; w++) {
       const wz = -1.32 + w * 0.66;
       const win = new THREE.Mesh(winGeo, windowMat);
-      win.position.set(0, 1.36, wz);
+      win.position.set(0, 1.08, wz);
       bogie.add(win);
     }
 
     // Front vestibule connector bellows
-    const frontBellows = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.08, 0.34), darkMat);
-    frontBellows.position.set(0, 1.04, -bogieLength / 2 - 0.14);
+    const frontBellows = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.84, 0.32), darkMat);
+    frontBellows.position.set(0, 0.84, -bogieLength / 2 - 0.14);
     bogie.add(frontBellows);
 
     // Rear bellows (or red tail markers on the last bogie)
     if (i < bogieCount - 1) {
-      const rearBellows = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.08, 0.34), darkMat);
-      rearBellows.position.set(0, 1.04, bogieLength / 2 + 0.14);
+      const rearBellows = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.84, 0.32), darkMat);
+      rearBellows.position.set(0, 0.84, bogieLength / 2 + 0.14);
       bogie.add(rearBellows);
     } else {
       for (const side of [-1, 1]) {
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.08), taillightMat);
-        tl.position.set(side * 0.46, 0.92, bogieLength / 2 + 0.03);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.08), taillightMat);
+        tl.position.set(side * 0.28, 0.74, bogieLength / 2 + 0.03);
         bogie.add(tl);
       }
     }
@@ -768,7 +768,7 @@ export function createMultiBogieTrain3D(bogieCount = 4): MultiBogieTrain3D {
   return {
     root,
     cars,
-    carSpacingUnits: 4.18,
+    carSpacingUnits: 4.1,
     setAccentColor: (color: string) => {
       accentMat.color.set(color);
     },
