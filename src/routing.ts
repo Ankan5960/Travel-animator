@@ -429,14 +429,14 @@ function hslToHex(h: number, s: number, l: number): string {
 }
 
 /**
- * Generates a unique, vibrant, high-contrast color for every leg using
- * golden-angle hue distribution so no two legs share the same color and
- * adjacent legs are always visually distinct.
+ * Generates a unique, luminous electric-neon color for every leg using
+ * golden-angle hue distribution so every bike, car, train, and flight path
+ * glows vividly and adjacent legs are always visually distinct.
  */
 function getUniqueLegColor(index: number): string {
-  const hue = (198 + index * 137.50776405003785) % 360;
-  const satLevels = [90, 86, 94, 82, 88];
-  const lightLevels = [56, 62, 52, 60, 54];
+  const hue = (188 + index * 137.50776405003785) % 360;
+  const satLevels = [100, 98, 100, 96, 100];
+  const lightLevels = [58, 63, 56, 61, 60];
   const saturation = satLevels[index % satLevels.length];
   const lightness = lightLevels[Math.floor(index / satLevels.length) % lightLevels.length];
   return hslToHex(hue, saturation, lightness);

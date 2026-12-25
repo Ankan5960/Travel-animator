@@ -185,9 +185,9 @@ export class TravelMapAnimator {
       data: emptyFeatureCollection(),
     });
 
-    // 1. Completed routes soft glow
+    // 1. Completed ground routes — outer neon bloom + vibrant neon tube + bright core
     this.map.addLayer({
-      id: 'completed-routes-glow',
+      id: 'completed-routes-bloom',
       type: 'line',
       source: 'completed-routes',
       layout: {
@@ -196,13 +196,12 @@ export class TravelMapAnimator {
       },
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': isDark ? 10 : 9,
-        'line-opacity': isDark ? 0.36 : 0.22,
-        'line-blur': 4,
+        'line-width': isDark ? 16 : 13,
+        'line-opacity': isDark ? 0.42 : 0.28,
+        'line-blur': 8,
       },
     });
 
-    // 2. Completed ground routes crisp line (flights are rendered as 3D airborne arcs)
     this.map.addLayer({
       id: 'completed-routes-ground',
       type: 'line',
@@ -213,14 +212,29 @@ export class TravelMapAnimator {
       },
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': 4,
-        'line-opacity': 0.94,
+        'line-width': 4.8,
+        'line-opacity': 0.98,
       },
     });
 
-    // 3. Active animating ground route glow + main stroke
     this.map.addLayer({
-      id: 'active-route-glow',
+      id: 'completed-routes-core',
+      type: 'line',
+      source: 'completed-routes',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': '#ffffff',
+        'line-width': 1.4,
+        'line-opacity': isDark ? 0.58 : 0.42,
+      },
+    });
+
+    // 2. Active animating ground route — electric neon bloom + bright tube + white-hot core
+    this.map.addLayer({
+      id: 'active-route-bloom',
       type: 'line',
       source: 'active-route',
       layout: {
@@ -229,9 +243,9 @@ export class TravelMapAnimator {
       },
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': isDark ? 12 : 11,
-        'line-opacity': isDark ? 0.44 : 0.3,
-        'line-blur': 5,
+        'line-width': isDark ? 20 : 16,
+        'line-opacity': isDark ? 0.56 : 0.38,
+        'line-blur': 9,
       },
     });
 
@@ -245,8 +259,23 @@ export class TravelMapAnimator {
       },
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': 4.5,
+        'line-width': 5.4,
         'line-opacity': 1,
+      },
+    });
+
+    this.map.addLayer({
+      id: 'active-route-core',
+      type: 'line',
+      source: 'active-route',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': '#ffffff',
+        'line-width': 1.9,
+        'line-opacity': isDark ? 0.82 : 0.6,
       },
     });
 
