@@ -250,6 +250,11 @@
       "title": "Sohra → Dawki, Meghalaya",
       "from": { "name": "Sohra, Meghalaya", "lat": 25.2725, "lng": 91.7308 },
       "to": { "name": "Dawki, Meghalaya", "lat": 25.1856, "lng": 92.0216 },
+      "waypoints": [
+        { "name": "Mawkdok", "lat": 25.3694, "lng": 91.7475 },
+        { "name": "Laitlyngkot", "lat": 25.4468, "lng": 91.8398 },
+        { "name": "Pynursla", "lat": 25.3179, "lng": 91.9142 }
+      ],
       "zoom": 11.0,
       "durationSeconds": 4.5
     },
