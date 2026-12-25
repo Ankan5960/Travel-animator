@@ -55,6 +55,7 @@ export interface ResolvedTour {
   year?: number;
   legs: ResolvedLeg[];
   totalDurationMs: number;
+  totalDistanceKm: number;
 }
 
 export const TRANSPORT_META: Record<

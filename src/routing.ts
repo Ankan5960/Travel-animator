@@ -371,6 +371,46 @@ function formatDateLabel(raw?: string): string {
   });
 }
 
+function hslToHex(h: number, s: number, l: number): string {
+  const sNorm = s / 100;
+  const lNorm = l / 100;
+  const c = (1 - Math.abs(2 * lNorm - 1)) * sNorm;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = lNorm - c / 2;
+
+  let r = 0;
+  let g = 0;
+  let b = 0;
+
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+
+  const toHex = (v: number): string =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, '0');
+
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
+ * Generates a unique, vibrant, high-contrast color for every leg using
+ * golden-angle hue distribution so no two legs share the same color and
+ * adjacent legs are always visually distinct.
+ */
+function getUniqueLegColor(index: number): string {
+  const hue = (198 + index * 137.50776405003785) % 360;
+  const satLevels = [90, 86, 94, 82, 88];
+  const lightLevels = [56, 62, 52, 60, 54];
+  const saturation = satLevels[index % satLevels.length];
+  const lightness = lightLevels[Math.floor(index / satLevels.length) % lightLevels.length];
+  return hslToHex(hue, saturation, lightness);
+}
+
 export async function resolveTour(tour: TourData): Promise<ResolvedTour> {
   const resolvedLegs = await Promise.all(
     tour.legs.map(async (leg, index): Promise<ResolvedLeg> => {
@@ -402,18 +442,20 @@ export async function resolveTour(tour: TourData): Promise<ResolvedTour> {
           tour.defaultZoom?.[leg.type]
         ),
         durationMs: computeAdaptiveDurationMs(leg.type, totalDistanceKm, leg.durationSeconds),
-        color: meta.color,
+        color: getUniqueLegColor(index),
       };
     })
   );
 
   const totalDurationMs = resolvedLegs.reduce((sum, leg) => sum + leg.durationMs, 0);
+  const totalDistanceKm = resolvedLegs.reduce((sum, leg) => sum + leg.totalDistanceKm, 0);
 
   return {
     title: tour.title,
     year: tour.year,
     legs: resolvedLegs,
     totalDurationMs,
+    totalDistanceKm,
   };
 }
 

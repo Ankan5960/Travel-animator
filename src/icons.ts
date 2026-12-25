@@ -37,6 +37,7 @@ export function getSmallTransportSvg(type: TransportType): string {
 export function createVehicleMarkerElement(): {
   root: HTMLDivElement;
   setType: (type: TransportType) => void;
+  setColor: (color: string) => void;
   setBearing: (bearingDeg: number) => void;
 } {
   const root = document.createElement('div');
@@ -71,7 +72,7 @@ export function createVehicleMarkerElement(): {
           </defs>
           <path filter="url(#planeShadow)"
             d="M24 4.5c1.5 0 2.6 1.5 2.7 3.8l.4 9.2 14.3 8.4c.8.5 1.1 1.4.8 2.2-.3.8-1.1 1.2-1.9 1l-13.1-3.5-.4 9.7 5.2 3.7c.5.4.7 1 .5 1.6-.2.6-.8.9-1.4.8L24 39.8l-7.1 1.6c-.6.1-1.2-.2-1.4-.8-.2-.6 0-1.2.5-1.6l5.2-3.7-.4-9.7-13.1 3.5c-.8.2-1.6-.2-1.9-1-.3-.8 0-1.7.8-2.2l14.3-8.4.4-9.2C21.4 6 22.5 4.5 24 4.5Z"
-            fill="#ffffff" stroke="#0284c7" stroke-width="1.6" stroke-linejoin="round"/>
+            fill="#ffffff" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/>
         </svg>
       `;
       badge.innerHTML = '';
@@ -88,13 +89,17 @@ export function createVehicleMarkerElement(): {
     }
   };
 
+  const setColor = (color: string): void => {
+    root.style.setProperty('--accent', color);
+  };
+
   const setBearing = (bearingDeg: number): void => {
     rotator.style.transform = `rotate(${bearingDeg.toFixed(1)}deg)`;
   };
 
   setType('flight');
 
-  return { root, setType, setBearing };
+  return { root, setType, setColor, setBearing };
 }
 
 function getVehicleInnerSvg(type: Exclude<TransportType, 'flight'>): string {
