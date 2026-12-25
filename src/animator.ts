@@ -1,0 +1,729 @@
+import maplibregl, { type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl';
+import { createVehicleMarkerElement } from './icons';
+import { DEFAULT_MAP_LAYOUT, getMapLayout, type MapLayoutId } from './mapStyles';
+import { sampleLegAtProgress } from './routing';
+import { TRANSPORT_META, type ResolvedLeg, type ResolvedTour, type TransportType } from './types';
+
+export interface PlaybackState {
+  isPlaying: boolean;
+  overallProgress: number; // 0..1
+  activeLeg: ResolvedLeg | null;
+  legProgress: number; // 0..1
+  finished: boolean;
+}
+
+type StateListener = (state: PlaybackState) => void;
+
+function shortestAngleDelta(fromDeg: number, toDeg: number): number {
+  let diff = ((toDeg - fromDeg + 540) % 360) - 180;
+  if (diff < -180) diff += 360;
+  return diff;
+}
+
+function emptyFeatureCollection(): GeoJSON.FeatureCollection {
+  return { type: 'FeatureCollection', features: [] };
+}
+
+export class TravelMapAnimator {
+  private container: HTMLElement;
+  private map: maplibregl.Map;
+  private currentLayout: MapLayoutId;
+  private isMapReady = false;
+  private usedFallbackStyle = false;
+  private hasRenderedInitialTour = false;
+
+  private tour: ResolvedTour | null = null;
+  private vehicleMarker: maplibregl.Marker;
+  private vehicleEl: ReturnType<typeof createVehicleMarkerElement>;
+
+  private isPlaying = false;
+  private isIntroFlying = false;
+  private finished = false;
+  private elapsedMs = 0;
+  private lastFrameTs = 0;
+  private rafId: number | null = null;
+  private introCancelTimer: number | null = null;
+
+  private smoothedBearing = 0;
+  private hasSmoothedBearing = false;
+  private cameraCenter: [number, number] | null = null;
+  private cameraZoom = 6;
+  private lastActiveLegIndex = -1;
+
+  private listeners = new Set<StateListener>();
+
+  constructor(container: HTMLElement, initialLayout: MapLayoutId = DEFAULT_MAP_LAYOUT) {
+    this.container = container;
+    this.currentLayout = initialLayout;
+    const layout = getMapLayout(initialLayout);
+    this.container.dataset.mapTheme = layout.isDark ? 'dark' : 'light';
+
+    this.map = new maplibregl.Map({
+      container,
+      style: layout.style,
+      center: [76.5, 20.5],
+      zoom: 4.3,
+      pitch: 0,
+      bearing: 0,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+    });
+
+    this.vehicleEl = createVehicleMarkerElement();
+    this.vehicleEl.root.style.opacity = '0';
+
+    this.vehicleMarker = new maplibregl.Marker({
+      element: this.vehicleEl.root,
+      anchor: 'center',
+    })
+      .setLngLat([76.5, 20.5])
+      .addTo(this.map);
+
+    this.map.on('error', () => {
+      const activeLayout = getMapLayout(this.currentLayout);
+      if (!this.isMapReady && !this.usedFallbackStyle && activeLayout.fallbackStyle) {
+        this.usedFallbackStyle = true;
+        this.map.setStyle(activeLayout.fallbackStyle);
+      }
+    });
+
+    this.map.on('style.load', () => {
+      this.setupLayers();
+      this.isMapReady = true;
+      if (this.tour) {
+        if (!this.hasRenderedInitialTour) {
+          this.hasRenderedInitialTour = true;
+          this.renderTourOverview();
+        } else {
+          this.syncPreviewAndStops();
+          if (this.elapsedMs > 0 || this.isPlaying || this.finished) {
+            this.renderFrameAtElapsed(this.elapsedMs, false);
+          } else {
+            this.setSourceData('completed-routes', emptyFeatureCollection());
+            this.setSourceData('active-route', emptyFeatureCollection());
+          }
+        }
+      }
+    });
+  }
+
+  public getMapLayout(): MapLayoutId {
+    return this.currentLayout;
+  }
+
+  public setMapLayout(layoutId: MapLayoutId): void {
+    if (this.currentLayout === layoutId) return;
+    this.currentLayout = layoutId;
+    const layout = getMapLayout(layoutId);
+    this.container.dataset.mapTheme = layout.isDark ? 'dark' : 'light';
+    this.isMapReady = false;
+    this.usedFallbackStyle = false;
+    this.map.setStyle(layout.style);
+  }
+
+  public onStateChange(listener: StateListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private emitState(): void {
+    const info = this.getLegStateAtElapsed(this.elapsedMs);
+    const state: PlaybackState = {
+      isPlaying: this.isPlaying,
+      overallProgress:
+        this.tour && this.tour.totalDurationMs > 0
+          ? Math.min(1, Math.max(0, this.elapsedMs / this.tour.totalDurationMs))
+          : 0,
+      activeLeg: info?.leg ?? this.tour?.legs[0] ?? null,
+      legProgress: info?.legProgress ?? 0,
+      finished: this.finished,
+    };
+    for (const listener of this.listeners) {
+      listener(state);
+    }
+  }
+
+  private setupLayers(): void {
+    if (this.map.getSource('preview-routes')) return;
+
+    const isDark = getMapLayout(this.currentLayout).isDark;
+
+    this.map.addSource('preview-routes', {
+      type: 'geojson',
+      data: emptyFeatureCollection(),
+    });
+    this.map.addSource('completed-routes', {
+      type: 'geojson',
+      data: emptyFeatureCollection(),
+    });
+    this.map.addSource('active-route', {
+      type: 'geojson',
+      data: emptyFeatureCollection(),
+    });
+    this.map.addSource('tour-stops', {
+      type: 'geojson',
+      data: emptyFeatureCollection(),
+    });
+
+    // 1. Subtle preview ghost line of the entire 2026 tour
+    this.map.addLayer({
+      id: 'preview-routes-line',
+      type: 'line',
+      source: 'preview-routes',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': isDark ? '#e2e8f0' : '#64748b',
+        'line-width': 2.2,
+        'line-opacity': isDark ? 0.36 : 0.24,
+        'line-dasharray': [2, 2.5],
+      },
+    });
+
+    // 2. Completed routes soft glow
+    this.map.addLayer({
+      id: 'completed-routes-glow',
+      type: 'line',
+      source: 'completed-routes',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': isDark ? 10 : 9,
+        'line-opacity': isDark ? 0.36 : 0.22,
+        'line-blur': 4,
+      },
+    });
+
+    // 3. Completed routes crisp line (solid for ground, dashed for flights)
+    this.map.addLayer({
+      id: 'completed-routes-ground',
+      type: 'line',
+      source: 'completed-routes',
+      filter: ['!=', ['get', 'type'], 'flight'],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': 4,
+        'line-opacity': 0.94,
+      },
+    });
+
+    this.map.addLayer({
+      id: 'completed-routes-flight',
+      type: 'line',
+      source: 'completed-routes',
+      filter: ['==', ['get', 'type'], 'flight'],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': 3.5,
+        'line-opacity': 0.92,
+        'line-dasharray': [2.2, 2],
+      },
+    });
+
+    // 4. Active animating route glow + main stroke
+    this.map.addLayer({
+      id: 'active-route-glow',
+      type: 'line',
+      source: 'active-route',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': isDark ? 12 : 11,
+        'line-opacity': isDark ? 0.44 : 0.3,
+        'line-blur': 5,
+      },
+    });
+
+    this.map.addLayer({
+      id: 'active-route-ground',
+      type: 'line',
+      source: 'active-route',
+      filter: ['!=', ['get', 'type'], 'flight'],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': 4.5,
+        'line-opacity': 1,
+      },
+    });
+
+    this.map.addLayer({
+      id: 'active-route-flight',
+      type: 'line',
+      source: 'active-route',
+      filter: ['==', ['get', 'type'], 'flight'],
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': 3.8,
+        'line-opacity': 1,
+        'line-dasharray': [2.2, 2],
+      },
+    });
+
+    // 5. Clean minimal city/stop markers
+    this.map.addLayer({
+      id: 'tour-stops-halo',
+      type: 'circle',
+      source: 'tour-stops',
+      paint: {
+        'circle-radius': 6.5,
+        'circle-color': '#ffffff',
+        'circle-opacity': 0.95,
+      },
+    });
+
+    this.map.addLayer({
+      id: 'tour-stops-dot',
+      type: 'circle',
+      source: 'tour-stops',
+      paint: {
+        'circle-radius': 4,
+        'circle-color': '#0f172a',
+      },
+    });
+  }
+
+  public setTour(tour: ResolvedTour): void {
+    this.pause();
+    this.tour = tour;
+    this.elapsedMs = 0;
+    this.finished = false;
+    this.hasSmoothedBearing = false;
+    this.lastActiveLegIndex = -1;
+    this.cameraCenter = null;
+
+    if (this.isMapReady) {
+      this.hasRenderedInitialTour = true;
+      this.renderTourOverview();
+    } else {
+      this.hasRenderedInitialTour = false;
+    }
+    this.emitState();
+  }
+
+  private syncPreviewAndStops(): void {
+    if (!this.tour) return;
+
+    const previewFeatures: GeoJSON.Feature[] = this.tour.legs.map((leg) => ({
+      type: 'Feature',
+      properties: { type: leg.type, color: leg.color },
+      geometry: {
+        type: 'LineString',
+        coordinates: leg.path,
+      },
+    }));
+
+    const stopMap = new Map<string, { name: string; coord: [number, number] }>();
+    for (const leg of this.tour.legs) {
+      const fromKey = `${leg.from.lng.toFixed(3)},${leg.from.lat.toFixed(3)}`;
+      if (!stopMap.has(fromKey)) {
+        stopMap.set(fromKey, {
+          name: leg.from.name ?? '',
+          coord: [leg.from.lng, leg.from.lat],
+        });
+      }
+      const toKey = `${leg.to.lng.toFixed(3)},${leg.to.lat.toFixed(3)}`;
+      if (!stopMap.has(toKey)) {
+        stopMap.set(toKey, {
+          name: leg.to.name ?? '',
+          coord: [leg.to.lng, leg.to.lat],
+        });
+      }
+    }
+
+    const stopFeatures: GeoJSON.Feature[] = Array.from(stopMap.values()).map((stop) => ({
+      type: 'Feature',
+      properties: { name: stop.name },
+      geometry: {
+        type: 'Point',
+        coordinates: stop.coord,
+      },
+    }));
+
+    this.setSourceData('preview-routes', {
+      type: 'FeatureCollection',
+      features: previewFeatures,
+    });
+    this.setSourceData('tour-stops', {
+      type: 'FeatureCollection',
+      features: stopFeatures,
+    });
+  }
+
+  private renderTourOverview(): void {
+    if (!this.tour) return;
+
+    this.syncPreviewAndStops();
+    this.setSourceData('completed-routes', emptyFeatureCollection());
+    this.setSourceData('active-route', emptyFeatureCollection());
+
+    this.vehicleEl.root.style.opacity = '0';
+
+    const bounds = this.computeTourBounds(this.tour);
+    if (bounds) {
+      this.map.fitBounds(bounds, {
+        padding: { top: 64, right: 64, bottom: 112, left: 64 },
+        pitch: 0,
+        bearing: 0,
+        duration: 900,
+        maxZoom: 11,
+      });
+    }
+  }
+
+  private computeTourBounds(tour: ResolvedTour): LngLatBoundsLike | null {
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+
+    for (const leg of tour.legs) {
+      for (const [lng, lat] of leg.path) {
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      }
+    }
+
+    if (!Number.isFinite(minLng)) return null;
+    if (Math.abs(maxLng - minLng) < 0.01 && Math.abs(maxLat - minLat) < 0.01) {
+      return [
+        [minLng - 0.05, minLat - 0.05],
+        [maxLng + 0.05, maxLat + 0.05],
+      ];
+    }
+    return [
+      [minLng, minLat],
+      [maxLng, maxLat],
+    ];
+  }
+
+  public togglePlay(): void {
+    if (!this.tour || this.tour.legs.length === 0) return;
+    if (this.isPlaying) {
+      this.pause();
+    } else {
+      this.play();
+    }
+  }
+
+  public play(): void {
+    if (!this.tour || this.tour.legs.length === 0 || this.isPlaying) return;
+
+    // Restart from beginning if already finished
+    if (this.finished || this.elapsedMs >= this.tour.totalDurationMs) {
+      this.elapsedMs = 0;
+      this.finished = false;
+      this.hasSmoothedBearing = false;
+      this.lastActiveLegIndex = -1;
+    }
+
+    this.isPlaying = true;
+    this.emitState();
+
+    const state = this.getLegStateAtElapsed(this.elapsedMs);
+    if (!state) return;
+
+    const sample = sampleLegAtProgress(state.leg, state.legProgress);
+    this.vehicleEl.setType(state.leg.type);
+    this.vehicleEl.setBearing(sample.bearing);
+    this.smoothedBearing = sample.bearing;
+    this.hasSmoothedBearing = true;
+    this.vehicleMarker.setLngLat(sample.position);
+    this.vehicleEl.root.style.opacity = '1';
+
+    this.renderFrameAtElapsed(this.elapsedMs, false);
+
+    // Smooth cinematic zoom-in to the leg's exact route level before moving
+    const currentZoom = this.map.getZoom();
+    const needsZoomIn =
+      Math.abs(currentZoom - state.leg.targetZoom) > 0.6 ||
+      this.distanceFromMapCenter(sample.position) > 0.25;
+
+    if (needsZoomIn) {
+      this.isIntroFlying = true;
+      const flyDuration = 1100;
+      this.map.flyTo({
+        center: sample.position,
+        zoom: state.leg.targetZoom,
+        pitch: 24,
+        bearing: 0,
+        duration: flyDuration,
+        essential: true,
+      });
+
+      this.clearIntroTimer();
+      this.introCancelTimer = window.setTimeout(() => {
+        if (!this.isPlaying) return;
+        this.isIntroFlying = false;
+        this.cameraCenter = [...sample.position];
+        this.cameraZoom = state.leg.targetZoom;
+        this.lastFrameTs = performance.now();
+        this.scheduleLoop();
+      }, flyDuration + 40);
+    } else {
+      this.cameraCenter = [this.map.getCenter().lng, this.map.getCenter().lat];
+      this.cameraZoom = this.map.getZoom();
+      this.lastFrameTs = performance.now();
+      this.scheduleLoop();
+    }
+  }
+
+  public pause(): void {
+    this.isPlaying = false;
+    this.isIntroFlying = false;
+    this.clearIntroTimer();
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.map.stop();
+    this.emitState();
+  }
+
+  public seekToProgress(progress: number): void {
+    if (!this.tour || this.tour.legs.length === 0) return;
+
+    const clamped = Math.max(0, Math.min(1, progress));
+    const wasPlaying = this.isPlaying;
+    if (this.isIntroFlying) {
+      this.clearIntroTimer();
+      this.isIntroFlying = false;
+      this.map.stop();
+    }
+
+    this.elapsedMs = clamped * this.tour.totalDurationMs;
+    this.finished = clamped >= 1;
+    this.hasSmoothedBearing = false;
+
+    const info = this.getLegStateAtElapsed(this.elapsedMs);
+    if (info) {
+      const sample = sampleLegAtProgress(info.leg, info.legProgress);
+      this.vehicleEl.root.style.opacity = '1';
+      this.cameraCenter = [...sample.position];
+      this.cameraZoom = info.leg.targetZoom;
+      this.renderFrameAtElapsed(this.elapsedMs, false);
+      this.map.jumpTo({
+        center: sample.position,
+        zoom: info.leg.targetZoom,
+        pitch: 24,
+      });
+    }
+
+    if (wasPlaying && !this.finished) {
+      this.lastFrameTs = performance.now();
+      if (this.rafId === null) {
+        this.scheduleLoop();
+      }
+    } else if (this.finished) {
+      this.isPlaying = false;
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    this.emitState();
+  }
+
+  private distanceFromMapCenter(coord: [number, number]): number {
+    const c = this.map.getCenter();
+    return Math.hypot(c.lng - coord[0], c.lat - coord[1]);
+  }
+
+  private clearIntroTimer(): void {
+    if (this.introCancelTimer !== null) {
+      window.clearTimeout(this.introCancelTimer);
+      this.introCancelTimer = null;
+    }
+  }
+
+  private scheduleLoop(): void {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  private tick = (now: number): void => {
+    if (!this.isPlaying || !this.tour) return;
+
+    const dt = Math.min(100, Math.max(0, now - this.lastFrameTs));
+    this.lastFrameTs = now;
+    this.elapsedMs += dt;
+
+    if (this.elapsedMs >= this.tour.totalDurationMs) {
+      this.elapsedMs = this.tour.totalDurationMs;
+      this.renderFrameAtElapsed(this.elapsedMs, true, dt);
+      this.completeTour();
+      return;
+    }
+
+    this.renderFrameAtElapsed(this.elapsedMs, true, dt);
+    this.emitState();
+    this.rafId = requestAnimationFrame(this.tick);
+  };
+
+  private completeTour(): void {
+    this.isPlaying = false;
+    this.finished = true;
+    this.rafId = null;
+    this.emitState();
+
+    if (!this.tour) return;
+    const bounds = this.computeTourBounds(this.tour);
+    if (bounds) {
+      window.setTimeout(() => {
+        if (this.isPlaying || !this.finished) return;
+        this.map.fitBounds(bounds, {
+          padding: { top: 64, right: 64, bottom: 112, left: 64 },
+          pitch: 0,
+          bearing: 0,
+          duration: 1400,
+          maxZoom: 11,
+        });
+      }, 650);
+    }
+  }
+
+  private getLegStateAtElapsed(
+    elapsedMs: number
+  ): { leg: ResolvedLeg; legIndex: number; legProgress: number } | null {
+    if (!this.tour || this.tour.legs.length === 0) return null;
+
+    let acc = 0;
+    for (let i = 0; i < this.tour.legs.length; i++) {
+      const leg = this.tour.legs[i];
+      if (elapsedMs <= acc + leg.durationMs || i === this.tour.legs.length - 1) {
+        const localMs = Math.max(0, Math.min(leg.durationMs, elapsedMs - acc));
+        const rawT = leg.durationMs > 0 ? localMs / leg.durationMs : 1;
+        // Subtle ease-in-out on flights, linear constant speed on roads/trains for realistic motion
+        const legProgress =
+          leg.type === 'flight' ? 0.5 - 0.5 * Math.cos(Math.PI * rawT) : rawT;
+        return { leg, legIndex: i, legProgress };
+      }
+      acc += leg.durationMs;
+    }
+
+    return null;
+  }
+
+  private renderFrameAtElapsed(elapsedMs: number, updateCamera: boolean, dtMs = 16): void {
+    if (!this.tour || !this.isMapReady) return;
+    const state = this.getLegStateAtElapsed(elapsedMs);
+    if (!state) return;
+
+    const { leg, legIndex, legProgress } = state;
+    const sample = sampleLegAtProgress(leg, legProgress);
+
+    // Update vehicle icon type & smooth bearing
+    if (legIndex !== this.lastActiveLegIndex) {
+      this.lastActiveLegIndex = legIndex;
+      this.vehicleEl.setType(leg.type);
+      this.smoothedBearing = sample.bearing;
+      this.hasSmoothedBearing = true;
+    } else if (!this.hasSmoothedBearing) {
+      this.smoothedBearing = sample.bearing;
+      this.hasSmoothedBearing = true;
+    } else {
+      const delta = shortestAngleDelta(this.smoothedBearing, sample.bearing);
+      const bearingAlpha = 1 - Math.exp(-dtMs * 0.014);
+      this.smoothedBearing = (this.smoothedBearing + delta * bearingAlpha + 360) % 360;
+    }
+
+    this.vehicleEl.setBearing(this.smoothedBearing);
+    this.vehicleMarker.setLngLat(sample.position);
+
+    // Completed legs GeoJSON
+    const completedFeatures: GeoJSON.Feature[] = [];
+    for (let i = 0; i < legIndex; i++) {
+      const doneLeg = this.tour.legs[i];
+      completedFeatures.push({
+        type: 'Feature',
+        properties: { type: doneLeg.type, color: doneLeg.color },
+        geometry: {
+          type: 'LineString',
+          coordinates: doneLeg.path,
+        },
+      });
+    }
+    this.setSourceData('completed-routes', {
+      type: 'FeatureCollection',
+      features: completedFeatures,
+    });
+
+    // Active leg progressive exact route GeoJSON
+    const activeFeatures: GeoJSON.Feature[] =
+      sample.trail.length >= 2
+        ? [
+            {
+              type: 'Feature',
+              properties: { type: leg.type, color: leg.color },
+              geometry: {
+                type: 'LineString',
+                coordinates: sample.trail,
+              },
+            },
+          ]
+        : [];
+    this.setSourceData('active-route', {
+      type: 'FeatureCollection',
+      features: activeFeatures,
+    });
+
+    // Smooth camera tracking + smooth zoom transition between transport modes
+    if (updateCamera) {
+      if (!this.cameraCenter) {
+        this.cameraCenter = [...sample.position];
+        this.cameraZoom = leg.targetZoom;
+      } else {
+        const posAlpha = 1 - Math.exp(-dtMs * 0.0085);
+        const zoomAlpha = 1 - Math.exp(-dtMs * 0.0045);
+
+        this.cameraCenter[0] += (sample.position[0] - this.cameraCenter[0]) * posAlpha;
+        this.cameraCenter[1] += (sample.position[1] - this.cameraCenter[1]) * posAlpha;
+        this.cameraZoom += (leg.targetZoom - this.cameraZoom) * zoomAlpha;
+      }
+
+      this.map.jumpTo({
+        center: this.cameraCenter,
+        zoom: this.cameraZoom,
+        pitch: 24,
+      });
+    }
+  }
+
+  private setSourceData(sourceId: string, data: GeoJSON.FeatureCollection): void {
+    const src = this.map.getSource(sourceId) as GeoJSONSource | undefined;
+    if (src) {
+      src.setData(data);
+    }
+  }
+}
+
+export function getTransportAccent(type: TransportType): string {
+  return TRANSPORT_META[type].color;
+}
