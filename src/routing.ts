@@ -459,6 +459,68 @@ export async function resolveTour(tour: TourData): Promise<ResolvedTour> {
   };
 }
 
+/** Interpolates exact [lng, lat] and bearing at a specific distance (km) along a leg */
+export function sampleLegAtDistanceKm(
+  leg: ResolvedLeg,
+  distanceKm: number
+): {
+  position: [number, number];
+  bearing: number;
+} {
+  const { path, cumulativeDistances, totalDistanceKm } = leg;
+  if (path.length < 2) {
+    return { position: path[0], bearing: 0 };
+  }
+
+  const targetDist = Math.max(0, Math.min(totalDistanceKm, distanceKm));
+
+  if (targetDist <= 0) {
+    const lookIdx = Math.min(path.length - 1, 2);
+    return {
+      position: path[0],
+      bearing: computeBearing(path[0], path[lookIdx]),
+    };
+  }
+
+  if (targetDist >= totalDistanceKm) {
+    const n = path.length;
+    const prevIdx = Math.max(0, n - 3);
+    return {
+      position: path[n - 1],
+      bearing: computeBearing(path[prevIdx], path[n - 1]),
+    };
+  }
+
+  let low = 0;
+  let high = cumulativeDistances.length - 1;
+  while (low < high - 1) {
+    const mid = (low + high) >> 1;
+    if (cumulativeDistances[mid] <= targetDist) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  const segStartDist = cumulativeDistances[low];
+  const segEndDist = cumulativeDistances[high];
+  const segLen = Math.max(1e-9, segEndDist - segStartDist);
+  const segT = Math.max(0, Math.min(1, (targetDist - segStartDist) / segLen));
+
+  const a = path[low];
+  const b = path[high];
+  const position: [number, number] = [
+    a[0] + (b[0] - a[0]) * segT,
+    a[1] + (b[1] - a[1]) * segT,
+  ];
+
+  const lookBackIndex = Math.max(0, low - 1);
+  const lookAheadIndex = Math.min(path.length - 1, high + 2);
+  const bearing = computeBearing(path[lookBackIndex], path[lookAheadIndex]);
+
+  return { position, bearing };
+}
+
 /** Interpolates exact [lng, lat], bearing, and partial trail at progress t in [0, 1] */
 export function sampleLegAtProgress(
   leg: ResolvedLeg,

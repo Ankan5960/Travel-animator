@@ -1,8 +1,8 @@
 import maplibregl, { type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl';
-import { createVehicleMarkerElement } from './icons';
 import { DEFAULT_MAP_LAYOUT, getMapLayout, type MapLayoutId } from './mapStyles';
 import { sampleLegAtProgress } from './routing';
 import { TRANSPORT_META, type ResolvedLeg, type ResolvedTour, type TransportType } from './types';
+import { Vehicle3DLayer } from './vehicleLayer3d';
 
 export interface PlaybackState {
   isPlaying: boolean;
@@ -37,8 +37,7 @@ export class TravelMapAnimator {
   private hasRenderedInitialTour = false;
 
   private tour: ResolvedTour | null = null;
-  private vehicleMarker: maplibregl.Marker;
-  private vehicleEl: ReturnType<typeof createVehicleMarkerElement>;
+  private vehicleLayer: Vehicle3DLayer;
 
   private isPlaying = false;
   private isIntroFlying = false;
@@ -53,6 +52,7 @@ export class TravelMapAnimator {
   private hasSmoothedBearing = false;
   private cameraCenter: [number, number] | null = null;
   private cameraZoom = 6;
+  private cameraPitch = 48;
   private lastActiveLegIndex = -1;
 
   private listeners = new Set<StateListener>();
@@ -70,20 +70,13 @@ export class TravelMapAnimator {
       zoom: 4.3,
       pitch: 0,
       bearing: 0,
+      maxPitch: 65,
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
     });
 
-    this.vehicleEl = createVehicleMarkerElement();
-    this.vehicleEl.root.style.opacity = '0';
-
-    this.vehicleMarker = new maplibregl.Marker({
-      element: this.vehicleEl.root,
-      anchor: 'center',
-    })
-      .setLngLat([76.5, 20.5])
-      .addTo(this.map);
+    this.vehicleLayer = new Vehicle3DLayer();
 
     this.map.on('error', () => {
       const activeLayout = getMapLayout(this.currentLayout);
@@ -314,6 +307,11 @@ export class TravelMapAnimator {
         'circle-color': '#0f172a',
       },
     });
+
+    // 5. Real 3D WebGL vehicle layer (Flight, Multi-Bogie Train, Car, Motorcycle)
+    if (!this.map.getLayer(this.vehicleLayer.id)) {
+      this.map.addLayer(this.vehicleLayer);
+    }
   }
 
   public setTour(tour: ResolvedTour): void {
@@ -334,11 +332,15 @@ export class TravelMapAnimator {
     this.emitState();
   }
 
+  private getTargetPitch(type: TransportType): number {
+    return type === 'flight' ? 42 : 48;
+  }
+
   private clearAllTourGraphics(): void {
     this.setSourceData('completed-routes', emptyFeatureCollection());
     this.setSourceData('active-route', emptyFeatureCollection());
     this.setSourceData('tour-stops', emptyFeatureCollection());
-    this.vehicleEl.root.style.opacity = '0';
+    this.vehicleLayer.hide();
   }
 
   private renderTourOverview(): void {
@@ -414,20 +416,28 @@ export class TravelMapAnimator {
     if (!state) return;
 
     const sample = sampleLegAtProgress(state.leg, state.legProgress);
-    this.vehicleEl.setType(state.leg.type);
-    this.vehicleEl.setColor(state.leg.color);
-    this.vehicleEl.setBearing(sample.bearing);
+    const targetPitch = this.getTargetPitch(state.leg.type);
     this.smoothedBearing = sample.bearing;
     this.hasSmoothedBearing = true;
-    this.vehicleMarker.setLngLat(sample.position);
-    this.vehicleEl.root.style.opacity = '1';
+
+    this.vehicleLayer.updateState({
+      visible: true,
+      type: state.leg.type,
+      color: state.leg.color,
+      position: sample.position,
+      bearing: sample.bearing,
+      legProgress: state.legProgress,
+      leg: state.leg,
+    });
 
     this.renderFrameAtElapsed(this.elapsedMs, false);
 
-    // Smooth cinematic zoom-in to the leg's exact route level before moving
+    // Smooth cinematic zoom-in & 3D tilt to the leg's exact route level before moving
     const currentZoom = this.map.getZoom();
+    const currentPitch = this.map.getPitch();
     const needsZoomIn =
       Math.abs(currentZoom - state.leg.targetZoom) > 0.6 ||
+      Math.abs(currentPitch - targetPitch) > 8 ||
       this.distanceFromMapCenter(sample.position) > 0.25;
 
     if (needsZoomIn) {
@@ -436,7 +446,7 @@ export class TravelMapAnimator {
       this.map.flyTo({
         center: sample.position,
         zoom: state.leg.targetZoom,
-        pitch: 24,
+        pitch: targetPitch,
         bearing: 0,
         duration: flyDuration,
         essential: true,
@@ -448,12 +458,14 @@ export class TravelMapAnimator {
         this.isIntroFlying = false;
         this.cameraCenter = [...sample.position];
         this.cameraZoom = state.leg.targetZoom;
+        this.cameraPitch = targetPitch;
         this.lastFrameTs = performance.now();
         this.scheduleLoop();
       }, flyDuration + 40);
     } else {
       this.cameraCenter = [this.map.getCenter().lng, this.map.getCenter().lat];
       this.cameraZoom = this.map.getZoom();
+      this.cameraPitch = this.map.getPitch();
       this.lastFrameTs = performance.now();
       this.scheduleLoop();
     }
@@ -489,14 +501,15 @@ export class TravelMapAnimator {
     const info = this.getLegStateAtElapsed(this.elapsedMs);
     if (info) {
       const sample = sampleLegAtProgress(info.leg, info.legProgress);
-      this.vehicleEl.root.style.opacity = '1';
+      const targetPitch = this.getTargetPitch(info.leg.type);
       this.cameraCenter = [...sample.position];
       this.cameraZoom = info.leg.targetZoom;
+      this.cameraPitch = targetPitch;
       this.renderFrameAtElapsed(this.elapsedMs, false);
       this.map.jumpTo({
         center: sample.position,
         zoom: info.leg.targetZoom,
-        pitch: 24,
+        pitch: targetPitch,
       });
     }
 
@@ -605,15 +618,12 @@ export class TravelMapAnimator {
     const sample = sampleLegAtProgress(leg, legProgress);
     const speedBoost = Math.min(3.5, Math.sqrt(this.playbackSpeed));
 
-    // Update vehicle icon type, unique leg color, & smooth bearing
+    // Update 3D vehicle orientation & smooth bearing
     if (legIndex !== this.lastActiveLegIndex) {
       this.lastActiveLegIndex = legIndex;
-      this.vehicleEl.setType(leg.type);
-      this.vehicleEl.setColor(leg.color);
       this.smoothedBearing = sample.bearing;
       this.hasSmoothedBearing = true;
     } else if (!this.hasSmoothedBearing) {
-      this.vehicleEl.setColor(leg.color);
       this.smoothedBearing = sample.bearing;
       this.hasSmoothedBearing = true;
     } else {
@@ -622,8 +632,15 @@ export class TravelMapAnimator {
       this.smoothedBearing = (this.smoothedBearing + delta * bearingAlpha + 360) % 360;
     }
 
-    this.vehicleEl.setBearing(this.smoothedBearing);
-    this.vehicleMarker.setLngLat(sample.position);
+    this.vehicleLayer.updateState({
+      visible: true,
+      type: leg.type,
+      color: leg.color,
+      position: sample.position,
+      bearing: this.smoothedBearing,
+      legProgress,
+      leg,
+    });
 
     // Completed legs + visited stops GeoJSON (only reveal stops as they are reached)
     const completedFeatures: GeoJSON.Feature[] = [];
@@ -692,11 +709,13 @@ export class TravelMapAnimator {
       features: activeFeatures,
     });
 
-    // Smooth camera tracking + smooth zoom transition between transport modes
+    // Smooth camera tracking + smooth zoom & 3D pitch transition between transport modes
     if (updateCamera) {
+      const targetPitch = this.getTargetPitch(leg.type);
       if (!this.cameraCenter) {
         this.cameraCenter = [...sample.position];
         this.cameraZoom = leg.targetZoom;
+        this.cameraPitch = targetPitch;
       } else {
         const posAlpha = 1 - Math.exp(-dtMs * 0.0085 * speedBoost);
         const zoomAlpha = 1 - Math.exp(-dtMs * 0.0045 * speedBoost);
@@ -704,12 +723,13 @@ export class TravelMapAnimator {
         this.cameraCenter[0] += (sample.position[0] - this.cameraCenter[0]) * posAlpha;
         this.cameraCenter[1] += (sample.position[1] - this.cameraCenter[1]) * posAlpha;
         this.cameraZoom += (leg.targetZoom - this.cameraZoom) * zoomAlpha;
+        this.cameraPitch += (targetPitch - this.cameraPitch) * zoomAlpha;
       }
 
       this.map.jumpTo({
         center: this.cameraCenter,
         zoom: this.cameraZoom,
-        pitch: 24,
+        pitch: this.cameraPitch,
       });
     }
   }
