@@ -1,8 +1,12 @@
 import maplibregl, { type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl';
 import { DEFAULT_MAP_LAYOUT, getMapLayout, type MapLayoutId } from './mapStyles';
 import { sampleLegAtProgress } from './routing';
+import { TilePrefetcher } from './tilePrefetcher';
 import { TRANSPORT_META, type ResolvedLeg, type ResolvedTour, type TransportType } from './types';
 import { Vehicle3DLayer } from './vehicleLayer3d';
+
+// Allow MapLibre to stream more map tiles in parallel during fast zoom/pan animation
+maplibregl.setMaxParallelImageRequests(32);
 
 export interface PlaybackState {
   isPlaying: boolean;
@@ -38,10 +42,12 @@ export class TravelMapAnimator {
 
   private tour: ResolvedTour | null = null;
   private vehicleLayer: Vehicle3DLayer;
+  private tilePrefetcher: TilePrefetcher;
 
   private isPlaying = false;
   private isIntroFlying = false;
   private finished = false;
+  private isFinalZoomOut = false;
   private elapsedMs = 0;
   private playbackSpeed = 1;
   private lastFrameTs = 0;
@@ -71,12 +77,17 @@ export class TravelMapAnimator {
       pitch: 0,
       bearing: 0,
       maxPitch: 65,
+      fadeDuration: 0,
+      maxTileCacheSize: 900,
+      maxTileCacheZoomLevels: 14,
+      refreshExpiredTiles: false,
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
     });
 
     this.vehicleLayer = new Vehicle3DLayer();
+    this.tilePrefetcher = new TilePrefetcher(initialLayout);
 
     this.map.on('error', () => {
       const activeLayout = getMapLayout(this.currentLayout);
@@ -113,6 +124,10 @@ export class TravelMapAnimator {
     this.container.dataset.mapTheme = layout.isDark ? 'dark' : 'light';
     this.isMapReady = false;
     this.usedFallbackStyle = false;
+    this.tilePrefetcher.setLayout(layoutId);
+    if (this.tour) {
+      this.tilePrefetcher.warmTour(this.tour);
+    }
     this.map.setStyle(layout.style);
   }
 
@@ -312,6 +327,7 @@ export class TravelMapAnimator {
     this.tour = tour;
     this.elapsedMs = 0;
     this.finished = false;
+    this.isFinalZoomOut = false;
     this.hasSmoothedBearing = false;
     this.lastActiveLegIndex = -1;
     this.cameraCenter = null;
@@ -322,6 +338,7 @@ export class TravelMapAnimator {
     } else {
       this.hasRenderedInitialTour = false;
     }
+    this.tilePrefetcher.warmTour(tour);
     this.emitState();
   }
 
@@ -402,6 +419,7 @@ export class TravelMapAnimator {
       this.lastActiveLegIndex = -1;
     }
 
+    this.isFinalZoomOut = false;
     this.isPlaying = true;
     this.emitState();
 
@@ -489,6 +507,7 @@ export class TravelMapAnimator {
 
     this.elapsedMs = clamped * this.tour.totalDurationMs;
     this.finished = clamped >= 1;
+    this.isFinalZoomOut = this.finished;
     this.hasSmoothedBearing = false;
 
     const info = this.getLegStateAtElapsed(this.elapsedMs);
@@ -569,6 +588,8 @@ export class TravelMapAnimator {
     if (bounds) {
       window.setTimeout(() => {
         if (this.isPlaying || !this.finished) return;
+        this.isFinalZoomOut = true;
+        this.renderFrameAtElapsed(this.elapsedMs, false);
         this.map.fitBounds(bounds, {
           padding: { top: 64, right: 64, bottom: 112, left: 64 },
           pitch: 28,
@@ -662,8 +683,26 @@ export class TravelMapAnimator {
       addVisitedStop(leg.to);
     }
 
+    // When hiding the 3D vehicle during the final zoom-out overview, keep the
+    // final leg rendered as a completed route/flight arc
+    const showVehicle = !this.isFinalZoomOut;
+    if (!showVehicle) {
+      if (leg.type === 'flight') {
+        completedFlights.push(leg);
+      } else {
+        completedFeatures.push({
+          type: 'Feature',
+          properties: { type: leg.type, color: leg.color },
+          geometry: {
+            type: 'LineString',
+            coordinates: leg.path,
+          },
+        });
+      }
+    }
+
     this.vehicleLayer.updateState({
-      visible: true,
+      visible: showVehicle,
       type: leg.type,
       color: leg.color,
       position: sample.position,
@@ -691,7 +730,7 @@ export class TravelMapAnimator {
 
     // Active leg progressive route GeoJSON (ground vehicles only; flights draw 3D sky arch)
     const activeFeatures: GeoJSON.Feature[] =
-      leg.type !== 'flight' && sample.trail.length >= 2
+      showVehicle && leg.type !== 'flight' && sample.trail.length >= 2
         ? [
             {
               type: 'Feature',
@@ -730,6 +769,8 @@ export class TravelMapAnimator {
         zoom: this.cameraZoom,
         pitch: this.cameraPitch,
       });
+
+      this.tilePrefetcher.warmLookAhead(this.tour, legIndex, sample.position, this.cameraZoom);
     }
   }
 
