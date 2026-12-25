@@ -22,6 +22,15 @@ export interface PlaybackState {
 
 type StateListener = (state: PlaybackState) => void;
 
+interface StopLabelEntry {
+  key: string;
+  name: string;
+  coord: [number, number];
+  order: number;
+  marker: maplibregl.Marker;
+  pill: HTMLDivElement;
+}
+
 function shortestAngleDelta(fromDeg: number, toDeg: number): number {
   let diff = ((toDeg - fromDeg + 540) % 360) - 180;
   if (diff < -180) diff += 360;
@@ -43,6 +52,7 @@ export class TravelMapAnimator {
   private tour: ResolvedTour | null = null;
   private vehicleLayer: Vehicle3DLayer;
   private tilePrefetcher: TilePrefetcher;
+  private stopLabels = new Map<string, StopLabelEntry>();
 
   private isPlaying = false;
   private isIntroFlying = false;
@@ -94,6 +104,12 @@ export class TravelMapAnimator {
       if (!this.isMapReady && !this.usedFallbackStyle && activeLayout.fallbackStyle) {
         this.usedFallbackStyle = true;
         this.map.setStyle(activeLayout.fallbackStyle);
+      }
+    });
+
+    this.map.on('move', () => {
+      if (this.stopLabels.size > 0) {
+        this.layoutStopLabels();
       }
     });
 
@@ -346,10 +362,110 @@ export class TravelMapAnimator {
     return type === 'flight' ? 42 : 48;
   }
 
+  private clearStopLabels(): void {
+    for (const entry of this.stopLabels.values()) {
+      entry.marker.remove();
+    }
+    this.stopLabels.clear();
+  }
+
+  private syncStopLabels(
+    visitedStops: Map<string, { name: string; coord: [number, number]; color: string; order: number }>
+  ): void {
+    // Remove labels that are ahead of current playback time (e.g. after scrubbing backward)
+    for (const [key, entry] of this.stopLabels.entries()) {
+      if (!visitedStops.has(key)) {
+        entry.marker.remove();
+        this.stopLabels.delete(key);
+      }
+    }
+
+    // Add newly started / reached location labels
+    for (const [key, stop] of visitedStops.entries()) {
+      if (!stop.name) continue;
+      const existing = this.stopLabels.get(key);
+      if (existing) {
+        existing.order = stop.order;
+        existing.pill.style.setProperty('--label-accent', stop.color);
+        continue;
+      }
+
+      const root = document.createElement('div');
+      root.className = 'stop-label-anchor';
+
+      const pill = document.createElement('div');
+      pill.className = 'stop-label-pill';
+      pill.style.setProperty('--label-accent', stop.color);
+
+      const dot = document.createElement('span');
+      dot.className = 'stop-label-dot';
+
+      const text = document.createElement('span');
+      text.className = 'stop-label-text';
+      text.textContent = stop.name;
+
+      pill.appendChild(dot);
+      pill.appendChild(text);
+      root.appendChild(pill);
+
+      const marker = new maplibregl.Marker({
+        element: root,
+        anchor: 'bottom',
+        offset: [0, -10],
+      })
+        .setLngLat(stop.coord)
+        .addTo(this.map);
+
+      this.stopLabels.set(key, {
+        key,
+        name: stop.name,
+        coord: stop.coord,
+        order: stop.order,
+        marker,
+        pill,
+      });
+    }
+
+    this.layoutStopLabels();
+  }
+
+  private layoutStopLabels(): void {
+    if (this.stopLabels.size === 0) return;
+
+    // Give highest visibility priority to the most recently started/reached stop
+    const entries = Array.from(this.stopLabels.values()).sort((a, b) => b.order - a.order);
+    const placed: Array<{ minX: number; maxX: number; minY: number; maxY: number }> = [];
+
+    for (const entry of entries) {
+      const pt = this.map.project(entry.coord);
+      const halfW = Math.min(108, Math.max(38, entry.name.length * 3.8 + 18));
+      const box = {
+        minX: pt.x - halfW,
+        maxX: pt.x + halfW,
+        minY: pt.y - 38,
+        maxY: pt.y - 8,
+      };
+
+      const collides = placed.some(
+        (other) =>
+          box.minX < other.maxX &&
+          box.maxX > other.minX &&
+          box.minY < other.maxY &&
+          box.maxY > other.minY
+      );
+
+      entry.pill.classList.toggle('is-occluded', collides);
+      if (!collides) {
+        placed.push(box);
+      }
+    }
+  }
+
   private clearAllTourGraphics(): void {
     this.setSourceData('completed-routes', emptyFeatureCollection());
     this.setSourceData('active-route', emptyFeatureCollection());
     this.setSourceData('tour-stops', emptyFeatureCollection());
+    this.clearStopLabels();
     this.vehicleLayer.hide();
   }
 
@@ -649,14 +765,28 @@ export class TravelMapAnimator {
     // Completed legs + visited stops GeoJSON (flights render as 3D sky curves, not flat ground lines)
     const completedFeatures: GeoJSON.Feature[] = [];
     const completedFlights: ResolvedLeg[] = [];
-    const visitedStops = new Map<string, { name: string; coord: [number, number] }>();
-    const addVisitedStop = (point: { name?: string; lng: number; lat: number }): void => {
+    const visitedStops = new Map<
+      string,
+      { name: string; coord: [number, number]; color: string; order: number }
+    >();
+    let visitOrder = 0;
+    const addVisitedStop = (
+      point: { name?: string; lng: number; lat: number },
+      color: string
+    ): void => {
       const key = `${point.lng.toFixed(3)},${point.lat.toFixed(3)}`;
-      if (!visitedStops.has(key)) {
+      const existing = visitedStops.get(key);
+      visitOrder++;
+      if (!existing) {
         visitedStops.set(key, {
           name: point.name ?? '',
           coord: [point.lng, point.lat],
+          color,
+          order: visitOrder,
         });
+      } else {
+        existing.color = color;
+        existing.order = visitOrder;
       }
     };
 
@@ -674,13 +804,13 @@ export class TravelMapAnimator {
           },
         });
       }
-      addVisitedStop(doneLeg.from);
-      addVisitedStop(doneLeg.to);
+      addVisitedStop(doneLeg.from, doneLeg.color);
+      addVisitedStop(doneLeg.to, doneLeg.color);
     }
 
-    addVisitedStop(leg.from);
-    if (legProgress >= 0.999 || this.finished) {
-      addVisitedStop(leg.to);
+    addVisitedStop(leg.from, leg.color);
+    if (legProgress >= 0.96 || this.finished) {
+      addVisitedStop(leg.to, leg.color);
     }
 
     // When hiding the 3D vehicle during the final zoom-out overview, keep the
@@ -727,6 +857,7 @@ export class TravelMapAnimator {
         },
       })),
     });
+    this.syncStopLabels(visitedStops);
 
     // Active leg progressive route GeoJSON (ground vehicles only; flights draw 3D sky arch)
     const activeFeatures: GeoJSON.Feature[] =
