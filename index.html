@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>2026 Travel Animator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="map" aria-label="2026 Travel Route Map"></div>
+
+      <!-- Subtle drag-and-drop overlay when dragging a JSON file over the window -->
+      <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
+        <div class="drop-card">Drop your 2026 tour JSON file</div>
+      </div>
+
+      <!-- Single clean floating dock (no extra buttons scattered on the map) -->
+      <div id="dock" class="dock" role="region" aria-label="Tour playback controls">
+        <button id="play-btn" class="play-btn" type="button" aria-label="Play tour" title="Play / Pause (Space)">
+          <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l10.8-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14Z" />
+          </svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="4.5" width="4.5" height="15" rx="1.4" />
+            <rect x="13.5" y="4.5" width="4.5" height="15" rx="1.4" />
+          </svg>
+        </button>
+
+        <div class="dock-center">
+          <div class="dock-meta">
+            <span id="leg-badge" class="leg-badge" data-type="flight"></span>
+            <span id="leg-title" class="leg-title">Loading 2026 Tour…</span>
+            <span id="leg-date" class="leg-date"></span>
+          </div>
+          <div id="progress-track" class="progress-track" role="slider" aria-label="Tour timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="dock-actions">
+          <div class="style-picker">
+            <button
+              id="map-style-btn"
+              class="dock-icon-btn"
+              type="button"
+              aria-label="Change map layout"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              title="Change map layout"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z" />
+                <path d="m3 12 9 4.5 9-4.5" />
+                <path d="m3 16.5 9 4.5 9-4.5" />
+              </svg>
+            </button>
+            <div id="map-style-menu" class="style-menu" role="menu" aria-label="Map layout options"></div>
+          </div>
+
+          <label class="upload-trigger" title="Load tour JSON file" aria-label="Load tour JSON file">
+            <input id="json-input" type="file" accept=".json,application/json" hidden />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 16V4" />
+              <path d="m7 9 5-5 5 5" />
+              <path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" />
+            </svg>
+          </label>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
