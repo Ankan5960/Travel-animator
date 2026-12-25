@@ -21,12 +21,15 @@ export interface PlaybackState {
 }
 
 type StateListener = (state: PlaybackState) => void;
+type FinaleListener = () => void;
 
 interface StopLabelEntry {
   key: string;
   name: string;
   coord: [number, number];
+  color: string;
   order: number;
+  occluded: boolean;
   marker: maplibregl.Marker;
   pill: HTMLDivElement;
 }
@@ -72,6 +75,8 @@ export class TravelMapAnimator {
   private lastActiveLegIndex = -1;
 
   private listeners = new Set<StateListener>();
+  private finaleListeners = new Set<FinaleListener>();
+  private finaleTimer: number | null = null;
 
   constructor(container: HTMLElement, initialLayout: MapLayoutId = DEFAULT_MAP_LAYOUT) {
     this.container = container;
@@ -91,6 +96,10 @@ export class TravelMapAnimator {
       maxTileCacheSize: 900,
       maxTileCacheZoomLevels: 14,
       refreshExpiredTiles: false,
+      canvasContextAttributes: {
+        antialias: true,
+        preserveDrawingBuffer: true,
+      },
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
@@ -161,6 +170,30 @@ export class TravelMapAnimator {
   public onStateChange(listener: StateListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  public onTourFinaleComplete(listener: FinaleListener): () => void {
+    this.finaleListeners.add(listener);
+    return () => this.finaleListeners.delete(listener);
+  }
+
+  public getMapCanvas(): HTMLCanvasElement {
+    return this.map.getCanvas();
+  }
+
+  public getVisibleStopLabels(): Array<{ x: number; y: number; name: string; color: string }> {
+    const visible: Array<{ x: number; y: number; name: string; color: string }> = [];
+    for (const entry of this.stopLabels.values()) {
+      if (entry.occluded) continue;
+      const pt = this.map.project(entry.coord);
+      visible.push({
+        x: pt.x,
+        y: pt.y,
+        name: entry.name,
+        color: entry.color,
+      });
+    }
+    return visible;
   }
 
   private computeTraveledDistanceKm(
@@ -386,6 +419,7 @@ export class TravelMapAnimator {
       const existing = this.stopLabels.get(key);
       if (existing) {
         existing.order = stop.order;
+        existing.color = stop.color;
         existing.pill.style.setProperty('--label-accent', stop.color);
         continue;
       }
@@ -420,7 +454,9 @@ export class TravelMapAnimator {
         key,
         name: stop.name,
         coord: stop.coord,
+        color: stop.color,
         order: stop.order,
+        occluded: false,
         marker,
         pill,
       });
@@ -454,6 +490,7 @@ export class TravelMapAnimator {
           box.maxY > other.minY
       );
 
+      entry.occluded = collides;
       entry.pill.classList.toggle('is-occluded', collides);
       if (!collides) {
         placed.push(box);
@@ -667,6 +704,10 @@ export class TravelMapAnimator {
       window.clearTimeout(this.introCancelTimer);
       this.introCancelTimer = null;
     }
+    if (this.finaleTimer !== null) {
+      window.clearTimeout(this.finaleTimer);
+      this.finaleTimer = null;
+    }
   }
 
   private scheduleLoop(): void {
@@ -701,8 +742,13 @@ export class TravelMapAnimator {
 
     if (!this.tour) return;
     const bounds = this.computeTourBounds(this.tour);
+    const zoomOutDelayMs = 650;
+    const zoomOutDurationMs = 1400;
+    const finaleHoldMs = 750;
+
     if (bounds) {
-      window.setTimeout(() => {
+      this.clearIntroTimer();
+      this.introCancelTimer = window.setTimeout(() => {
         if (this.isPlaying || !this.finished) return;
         this.isFinalZoomOut = true;
         this.renderFrameAtElapsed(this.elapsedMs, false);
@@ -710,10 +756,22 @@ export class TravelMapAnimator {
           padding: { top: 64, right: 64, bottom: 112, left: 64 },
           pitch: 28,
           bearing: 0,
-          duration: 1400,
+          duration: zoomOutDurationMs,
           maxZoom: 11,
         });
-      }, 650);
+
+        this.finaleTimer = window.setTimeout(() => {
+          this.finaleTimer = null;
+          if (this.isPlaying || !this.finished) return;
+          for (const listener of this.finaleListeners) {
+            listener();
+          }
+        }, zoomOutDurationMs + finaleHoldMs);
+      }, zoomOutDelayMs);
+    } else {
+      for (const listener of this.finaleListeners) {
+        listener();
+      }
     }
   }
 

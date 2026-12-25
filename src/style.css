@@ -90,7 +90,7 @@ body,
   display: flex;
   align-items: center;
   gap: 14px;
-  width: min(568px, calc(100vw - 32px));
+  width: min(604px, calc(100vw - 32px));
   padding: 10px 14px 10px 10px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.82);
@@ -362,6 +362,33 @@ body,
 .upload-trigger svg {
   width: 17px;
   height: 17px;
+}
+
+/* Full HD auto-record toggle inside the dock */
+.record-btn {
+  position: relative;
+}
+
+.record-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.8px solid rgba(241, 245, 249, 0.72);
+  background: transparent;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.record-btn.is-armed .record-dot {
+  border-color: #fb7185;
+  background: #f43f5e;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.75);
+}
+
+.record-btn.is-paused-rec .record-dot {
+  border-radius: 3px;
+  border-color: #fb7185;
+  background: #f43f5e;
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.85);
 }
 
 /* Floating frosted-glass map layout menu above the dock */

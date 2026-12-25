@@ -13,6 +13,7 @@ import {
 import { resolveTour } from './routing';
 import { parseTourJson } from './tourParser';
 import { TRANSPORT_META } from './types';
+import { FullHdMapRecorder, type RecordingFrameSnapshot } from './videoRecorder';
 
 const MAP_LAYOUT_STORAGE_KEY = 'travel-animator-map-layout';
 const SPEED_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
@@ -28,6 +29,7 @@ const legTitle = document.getElementById('leg-title') as HTMLSpanElement;
 const legDate = document.getElementById('leg-date') as HTMLSpanElement;
 const progressTrack = document.getElementById('progress-track') as HTMLDivElement;
 const progressFill = document.getElementById('progress-fill') as HTMLDivElement;
+const recordBtn = document.getElementById('record-btn') as HTMLButtonElement;
 const speedBtn = document.getElementById('speed-btn') as HTMLButtonElement;
 const speedMenu = document.getElementById('speed-menu') as HTMLDivElement;
 const mapStyleBtn = document.getElementById('map-style-btn') as HTMLButtonElement;
@@ -49,12 +51,70 @@ function getInitialMapLayout(): MapLayoutId {
 const initialLayout = getInitialMapLayout();
 appEl.dataset.mapTheme = getMapLayout(initialLayout).isDark ? 'dark' : 'light';
 const animator = new TravelMapAnimator(mapContainer, initialLayout);
+const recorder = FullHdMapRecorder.isSupported() ? new FullHdMapRecorder() : null;
 
 let isStyleMenuOpen = false;
 let isSpeedMenuOpen = false;
 let isDockHidden = false;
 let playStartTimer: number | null = null;
 let lastIsPlaying = false;
+let isWaitingForFinale = false;
+let autoRecordEnabled = recorder !== null;
+let currentTourTitle = '2026-tour';
+
+function updateRecordButtonUi(): void {
+  if (!recorder) {
+    recordBtn.disabled = true;
+    recordBtn.classList.remove('is-armed', 'is-paused-rec');
+    recordBtn.title = 'Full HD video recording is not supported in this browser';
+    return;
+  }
+  const status = recorder.getStatus();
+  const isPausedRec = status === 'paused';
+  recordBtn.classList.toggle('is-paused-rec', isPausedRec);
+  recordBtn.classList.toggle('is-armed', !isPausedRec && autoRecordEnabled);
+  recordBtn.setAttribute('aria-pressed', String(autoRecordEnabled || isPausedRec));
+
+  if (isPausedRec) {
+    recordBtn.title = 'Full HD recording paused — click to save video now';
+    recordBtn.setAttribute('aria-label', 'Save Full HD recording now');
+  } else if (autoRecordEnabled) {
+    recordBtn.title = 'Auto-record Full HD (1080p) on Play: ON';
+    recordBtn.setAttribute('aria-label', 'Auto-record Full HD video enabled');
+  } else {
+    recordBtn.title = 'Auto-record Full HD (1080p) on Play: OFF';
+    recordBtn.setAttribute('aria-label', 'Auto-record Full HD video disabled');
+  }
+}
+
+function buildRecordingSnapshot(): RecordingFrameSnapshot {
+  const rect = mapContainer.getBoundingClientRect();
+  return {
+    mapCanvas: animator.getMapCanvas(),
+    mapCssWidth: rect.width,
+    mapCssHeight: rect.height,
+    isDarkTheme: appEl.dataset.mapTheme === 'dark',
+    distanceMainText: distanceValue.textContent ?? '0',
+    distanceSubText: distanceSub.textContent ?? 'TOTAL DISTANCE',
+    visibleLabels: animator.getVisibleStopLabels(),
+  };
+}
+
+async function finalizeAndDownloadRecording(): Promise<void> {
+  if (!recorder || !recorder.isActive()) return;
+  try {
+    const saved = await recorder.stopAndDownload();
+    updateRecordButtonUi();
+    if (saved) {
+      showToast(
+        `Saved ${saved.width}×${saved.height} MP4 (${saved.durationSeconds}s, ${saved.sizeMb} MB)`
+      );
+    }
+  } catch {
+    updateRecordButtonUi();
+    showToast('Could not finalize Full HD recording.', true);
+  }
+}
 
 function setDockHidden(hidden: boolean): void {
   isDockHidden = hidden;
@@ -81,16 +141,38 @@ function clearPendingPlayStart(): void {
 
 function startPlaybackWithAutoHide(): void {
   if (playBtn.disabled || lastIsPlaying || playStartTimer !== null) return;
+  isWaitingForFinale = false;
   setDockHidden(true);
   playStartTimer = window.setTimeout(() => {
     playStartTimer = null;
-    animator.play();
+    void (async () => {
+      if (recorder) {
+        if (recorder.getStatus() === 'paused') {
+          recorder.resume();
+        } else if (autoRecordEnabled) {
+          await recorder.start(currentTourTitle, buildRecordingSnapshot);
+        }
+        updateRecordButtonUi();
+      }
+      // Guard against Spacebar pause pressed during the brief async encoder setup
+      if (isDockHidden) {
+        animator.play();
+      } else if (recorder && recorder.getStatus() === 'recording') {
+        recorder.pause();
+        updateRecordButtonUi();
+      }
+    })();
   }, 240);
 }
 
 function pausePlaybackAndShowDock(): void {
   clearPendingPlayStart();
+  isWaitingForFinale = false;
   animator.pause();
+  if (recorder && recorder.getStatus() === 'recording') {
+    recorder.pause();
+    updateRecordButtonUi();
+  }
   setDockHidden(false);
 }
 
@@ -101,6 +183,19 @@ function togglePlaybackWithDock(): void {
     startPlaybackWithAutoHide();
   }
 }
+
+updateRecordButtonUi();
+
+recordBtn.addEventListener('click', () => {
+  if (!recorder) return;
+  if (recorder.getStatus() === 'paused') {
+    void finalizeAndDownloadRecording();
+    return;
+  }
+  autoRecordEnabled = !autoRecordEnabled;
+  updateRecordButtonUi();
+  showToast(autoRecordEnabled ? 'Full HD (1080p) recording ON' : 'Full HD recording OFF');
+});
 
 function setStyleMenuOpen(open: boolean): void {
   if (open && isSpeedMenuOpen) setSpeedMenuOpen(false);
@@ -215,13 +310,18 @@ function formatKm(km: number): string {
 }
 
 function updateDockUi(state: PlaybackState): void {
+  const wasPlaying = lastIsPlaying;
   lastIsPlaying = state.isPlaying;
   playBtn.classList.toggle('is-playing', state.isPlaying);
   playBtn.setAttribute('aria-label', state.isPlaying ? 'Pause tour' : 'Play tour');
 
   if (state.isPlaying) {
+    isWaitingForFinale = false;
     if (!isDockHidden) setDockHidden(true);
-  } else if (playStartTimer === null) {
+  } else if (wasPlaying && state.finished) {
+    // Keep dock hidden through the final zoom-out overview until finale completes & video saves
+    isWaitingForFinale = true;
+  } else if (playStartTimer === null && !isWaitingForFinale) {
     if (isDockHidden) setDockHidden(false);
   }
 
@@ -253,9 +353,18 @@ function updateDockUi(state: PlaybackState): void {
 
 animator.onStateChange(updateDockUi);
 
+animator.onTourFinaleComplete(() => {
+  isWaitingForFinale = false;
+  setDockHidden(false);
+  void finalizeAndDownloadRecording();
+});
+
 async function loadTourObject(rawJson: unknown, sourceLabel?: string): Promise<void> {
   try {
     clearPendingPlayStart();
+    isWaitingForFinale = false;
+    recorder?.cancel();
+    updateRecordButtonUi();
     setDockHidden(false);
     playBtn.disabled = true;
     legTitle.textContent = 'Calculating exact routes…';
@@ -264,6 +373,7 @@ async function loadTourObject(rawJson: unknown, sourceLabel?: string): Promise<v
     const parsed = parseTourJson(rawJson);
     const resolved = await resolveTour(parsed);
 
+    currentTourTitle = resolved.title;
     animator.setTour(resolved);
     playBtn.disabled = false;
 
