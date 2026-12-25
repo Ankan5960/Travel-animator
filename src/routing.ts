@@ -110,10 +110,38 @@ function greatCircleSegment(
   return points;
 }
 
-function buildFlightPath(anchors: Array<[number, number]>): Array<[number, number]> {
+function buildFlightPath(
+  anchors: Array<[number, number]>,
+  flightIndex = 0
+): Array<[number, number]> {
   const result: Array<[number, number]> = [];
+  // Subtle lateral bow so every flight traces a graceful curve (and outbound/return
+  // flights between the same airports separate cleanly into distinct arcs)
+  const bowRatio = 0.085 + (flightIndex % 3) * 0.025;
+
   for (let i = 0; i < anchors.length - 1; i++) {
-    const seg = greatCircleSegment(anchors[i], anchors[i + 1], 90);
+    const start = anchors[i];
+    const end = anchors[i + 1];
+    const seg = greatCircleSegment(start, end, 96);
+
+    const dLng = end[0] - start[0];
+    const dLat = end[1] - start[1];
+    const chord = Math.hypot(dLng, dLat);
+
+    if (chord > 1e-4) {
+      // Unit perpendicular vector in (lng, lat) space
+      const perpLng = -dLat / chord;
+      const perpLat = dLng / chord;
+      const maxOffset = chord * bowRatio;
+      const steps = seg.length - 1;
+
+      for (let k = 1; k < steps; k++) {
+        const t = k / steps;
+        const offset = Math.sin(Math.PI * t) * maxOffset;
+        seg[k] = [seg[k][0] + perpLng * offset, seg[k][1] + perpLat * offset];
+      }
+    }
+
     if (i > 0) seg.shift();
     result.push(...seg);
   }
@@ -223,7 +251,10 @@ function getCacheKey(type: TransportType, anchors: Array<[number, number]>): str
   return `${type}:${sig}`;
 }
 
-async function resolveLegPath(leg: TourLegInput): Promise<Array<[number, number]>> {
+async function resolveLegPath(
+  leg: TourLegInput,
+  flightIndex = 0
+): Promise<Array<[number, number]>> {
   // 1. Respect explicit custom route coordinates if provided in JSON
   if (leg.route && leg.route.length >= 2) {
     return leg.route;
@@ -238,9 +269,9 @@ async function resolveLegPath(leg: TourLegInput): Promise<Array<[number, number]
     [leg.to.lng, leg.to.lat],
   ];
 
-  // 2. Flights always use exact great-circle arcs
+  // 2. Flights always use smooth curved arcs
   if (leg.type === 'flight') {
-    return buildFlightPath(anchors);
+    return buildFlightPath(anchors, flightIndex);
   }
 
   // 3. Check memory + localStorage cache
@@ -412,9 +443,12 @@ function getUniqueLegColor(index: number): string {
 }
 
 export async function resolveTour(tour: TourData): Promise<ResolvedTour> {
+  let flightCounter = 0;
+  const flightIndices = tour.legs.map((leg) => (leg.type === 'flight' ? flightCounter++ : 0));
+
   const resolvedLegs = await Promise.all(
     tour.legs.map(async (leg, index): Promise<ResolvedLeg> => {
-      const path = await resolveLegPath(leg);
+      const path = await resolveLegPath(leg, flightIndices[index]);
       const cumulativeDistances = computeCumulativeDistances(path);
       const totalDistanceKm = cumulativeDistances[cumulativeDistances.length - 1] || 0.01;
       const meta = TRANSPORT_META[leg.type];

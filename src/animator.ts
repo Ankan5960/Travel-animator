@@ -202,12 +202,11 @@ export class TravelMapAnimator {
       },
     });
 
-    // 3. Completed routes crisp line (solid for ground, dashed for flights)
+    // 2. Completed ground routes crisp line (flights are rendered as 3D airborne arcs)
     this.map.addLayer({
       id: 'completed-routes-ground',
       type: 'line',
       source: 'completed-routes',
-      filter: ['!=', ['get', 'type'], 'flight'],
       layout: {
         'line-cap': 'round',
         'line-join': 'round',
@@ -219,24 +218,7 @@ export class TravelMapAnimator {
       },
     });
 
-    this.map.addLayer({
-      id: 'completed-routes-flight',
-      type: 'line',
-      source: 'completed-routes',
-      filter: ['==', ['get', 'type'], 'flight'],
-      layout: {
-        'line-cap': 'round',
-        'line-join': 'round',
-      },
-      paint: {
-        'line-color': ['get', 'color'],
-        'line-width': 3.5,
-        'line-opacity': 0.92,
-        'line-dasharray': [2.2, 2],
-      },
-    });
-
-    // 4. Active animating route glow + main stroke
+    // 3. Active animating ground route glow + main stroke
     this.map.addLayer({
       id: 'active-route-glow',
       type: 'line',
@@ -257,7 +239,6 @@ export class TravelMapAnimator {
       id: 'active-route-ground',
       type: 'line',
       source: 'active-route',
-      filter: ['!=', ['get', 'type'], 'flight'],
       layout: {
         'line-cap': 'round',
         'line-join': 'round',
@@ -266,23 +247,6 @@ export class TravelMapAnimator {
         'line-color': ['get', 'color'],
         'line-width': 4.5,
         'line-opacity': 1,
-      },
-    });
-
-    this.map.addLayer({
-      id: 'active-route-flight',
-      type: 'line',
-      source: 'active-route',
-      filter: ['==', ['get', 'type'], 'flight'],
-      layout: {
-        'line-cap': 'round',
-        'line-join': 'round',
-      },
-      paint: {
-        'line-color': ['get', 'color'],
-        'line-width': 3.8,
-        'line-opacity': 1,
-        'line-dasharray': [2.2, 2],
       },
     });
 
@@ -578,7 +542,7 @@ export class TravelMapAnimator {
         if (this.isPlaying || !this.finished) return;
         this.map.fitBounds(bounds, {
           padding: { top: 64, right: 64, bottom: 112, left: 64 },
-          pitch: 0,
+          pitch: 28,
           bearing: 0,
           duration: 1400,
           maxZoom: 11,
@@ -632,18 +596,9 @@ export class TravelMapAnimator {
       this.smoothedBearing = (this.smoothedBearing + delta * bearingAlpha + 360) % 360;
     }
 
-    this.vehicleLayer.updateState({
-      visible: true,
-      type: leg.type,
-      color: leg.color,
-      position: sample.position,
-      bearing: this.smoothedBearing,
-      legProgress,
-      leg,
-    });
-
-    // Completed legs + visited stops GeoJSON (only reveal stops as they are reached)
+    // Completed legs + visited stops GeoJSON (flights render as 3D sky curves, not flat ground lines)
     const completedFeatures: GeoJSON.Feature[] = [];
+    const completedFlights: ResolvedLeg[] = [];
     const visitedStops = new Map<string, { name: string; coord: [number, number] }>();
     const addVisitedStop = (point: { name?: string; lng: number; lat: number }): void => {
       const key = `${point.lng.toFixed(3)},${point.lat.toFixed(3)}`;
@@ -657,14 +612,18 @@ export class TravelMapAnimator {
 
     for (let i = 0; i < legIndex; i++) {
       const doneLeg = this.tour.legs[i];
-      completedFeatures.push({
-        type: 'Feature',
-        properties: { type: doneLeg.type, color: doneLeg.color },
-        geometry: {
-          type: 'LineString',
-          coordinates: doneLeg.path,
-        },
-      });
+      if (doneLeg.type === 'flight') {
+        completedFlights.push(doneLeg);
+      } else {
+        completedFeatures.push({
+          type: 'Feature',
+          properties: { type: doneLeg.type, color: doneLeg.color },
+          geometry: {
+            type: 'LineString',
+            coordinates: doneLeg.path,
+          },
+        });
+      }
       addVisitedStop(doneLeg.from);
       addVisitedStop(doneLeg.to);
     }
@@ -673,6 +632,17 @@ export class TravelMapAnimator {
     if (legProgress >= 0.999 || this.finished) {
       addVisitedStop(leg.to);
     }
+
+    this.vehicleLayer.updateState({
+      visible: true,
+      type: leg.type,
+      color: leg.color,
+      position: sample.position,
+      bearing: this.smoothedBearing,
+      legProgress,
+      leg,
+      completedFlights,
+    });
 
     this.setSourceData('completed-routes', {
       type: 'FeatureCollection',
@@ -690,9 +660,9 @@ export class TravelMapAnimator {
       })),
     });
 
-    // Active leg progressive exact route GeoJSON
+    // Active leg progressive route GeoJSON (ground vehicles only; flights draw 3D sky arch)
     const activeFeatures: GeoJSON.Feature[] =
-      sample.trail.length >= 2
+      leg.type !== 'flight' && sample.trail.length >= 2
         ? [
             {
               type: 'Feature',
